@@ -16,6 +16,10 @@ module SupplierCatalog
     MAX_RECORDS = 10
     PROVIDER = "mouser"
 
+    # The Order API could not be reached at all (as opposed to answering with
+    # an error), so retrying with the other order-number lookup is pointless.
+    class UnreachableError < LookupError; end
+
     # Candidate Mouser attribute names per Part field, first match wins
     # (case-insensitive). Naming varies by product family and by the account's
     # sign-up language, so both English and French variants are listed.
@@ -37,12 +41,30 @@ module SupplierCatalog
       @order_api_key = order_api_key
     end
 
-    # Fetches a placed Mouser order by its web order number and normalizes it to
-    # a SupplierCatalog::OrderResult. Raises LookupError on failure.
+    # Fetches a placed Mouser order and normalizes it to a
+    # SupplierCatalog::OrderResult. Mouser has two numbers per order: the web
+    # order number (shown on the website / confirmation email) and the sales
+    # order number (on invoices and packing slips). Users can't tell which one
+    # they have, so the web lookup is tried first and the sales lookup second.
+    # Raises LookupError on failure.
     def import_order(order_number)
-      payload = order_request(:get, "orderhistory/ByWebOrderNumber", query: { webOrderNumber: order_number.to_s.strip })
-      check_for_errors!(payload)
-      build_order_result(payload, order_number)
+      number = order_number.to_s.strip
+      result = nil
+      first_error = nil
+
+      [ [ "orderhistory/webOrderNumber", :webOrderNumber ], [ "orderhistory/salesOrderNumber", :salesOrderNumber ] ].each do |path, param|
+        payload = order_request(:get, path, query: { param => number })
+        check_for_errors!(payload)
+        result = build_order_result(payload, number)
+        return result if result.lines.any?
+      rescue LookupError => e
+        # A missing key or an unreachable API fails the same way for both lookups.
+        raise if @order_api_key.blank? || e.is_a?(UnreachableError)
+
+        first_error ||= e
+      end
+
+      result || raise(first_error)
     end
 
     # Builds a cart at Mouser from +items+ (each { supplier_sku:, quantity: }) and
@@ -50,10 +72,10 @@ module SupplierCatalog
     # LookupError on failure.
     def create_cart(items, currency: "EUR")
       body = {
-        CurrencyCode: currency,
         CartItems: items.map { |item| { MouserPartNumber: item[:supplier_sku], Quantity: item[:quantity] } }
       }
-      payload = order_request(:post, "cart", body: body)
+      # Mouser reads the cart currency from the query string, not the body.
+      payload = order_request(:post, "cart", query: { currencyCode: currency }, body: body)
       check_for_errors!(payload)
       build_cart_result(payload)
     end
@@ -224,20 +246,27 @@ module SupplierCatalog
 
       JSON.parse(response.body)
     rescue *NETWORK_ERRORS => e
-      raise LookupError, I18n.t("errors.mouser.order_api_unreachable", error: e.message)
+      raise UnreachableError, I18n.t("errors.mouser.order_api_unreachable", error: e.message)
     rescue JSON::ParserError
       raise LookupError, I18n.t("errors.mouser.order_api_unreadable")
     end
 
+    # Shape of GET orderhistory/{webOrderNumber,salesOrderNumber} (OrderDetail in
+    # Mouser's Swagger): WebOrderId, SalesOrderId, OrderStatusName, OrderDate,
+    # CurrencyCode, SummaryDetail.MerchandiseTotal and OrderLines whose part
+    # data sits under ProductInfo. Older key names are kept as fallbacks.
     def build_order_result(payload, requested_number)
+      payload = {} unless payload.is_a?(Hash)
       summary = payload["SummaryDetail"] || {}
       raw_lines = payload["OrderLines"] || payload["MouserOrderLines"] || summary["OrderLines"] || []
+      number = payload["WebOrderId"].presence || payload["WebOrderNumber"].presence ||
+        payload["SalesOrderId"].presence || payload["OrderNumber"].presence || requested_number
 
       SupplierCatalog::OrderResult.new(
-        order_number: (payload["WebOrderNumber"] || payload["OrderNumber"] || requested_number).to_s,
-        status: payload["OrderStatusDisplay"] || payload["Status"] || summary["OrderStatusDisplay"],
+        order_number: number.to_s,
+        status: payload["OrderStatusName"] || payload["OrderStatusDisplay"] || payload["Status"] || summary["OrderStatusDisplay"],
         placed_at: payload["OrderDate"] || payload["DateCreated"] || summary["OrderDate"],
-        total: numeric_price(payload["MerchandiseTotal"] || summary["MerchandiseTotal"]),
+        total: numeric_price(summary["MerchandiseTotal"] || payload["MerchandiseTotal"]),
         currency: payload["CurrencyCode"] || payload["Currency"],
         lines: Array(raw_lines).map { |line| build_order_line(line) }
       )
@@ -255,12 +284,14 @@ module SupplierCatalog
       )
     end
 
+    # Order-history lines nest the part under ProductInfo; cart lines are flat.
     def build_order_line(line)
+      product = line["ProductInfo"].is_a?(Hash) ? line["ProductInfo"] : {}
       SupplierCatalog::OrderLineResult.new(
-        mpn: line["MfrPartNumber"] || line["ManufacturerPartNumber"],
-        manufacturer: line["Manufacturer"],
-        supplier_sku: line["MouserPartNumber"] || line["MouserPN"],
-        description: line["Description"],
+        mpn: product["ManufacturerPartNumber"] || line["MfrPartNumber"] || line["ManufacturerPartNumber"],
+        manufacturer: product["ManufacturerName"] || line["Manufacturer"],
+        supplier_sku: product["MouserPartNumber"] || line["MouserPartNumber"] || line["MouserPN"],
+        description: product["PartDescription"] || line["Description"],
         quantity: (line["Quantity"] || line["OrderQuantity"]).to_i,
         unit_price: numeric_price(line["UnitPrice"] || line["Price"])
       )
