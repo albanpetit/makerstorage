@@ -462,6 +462,50 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ [ bag.id, 4 ] ], line.allocations.map { |a| [ a.storage_location_id, a.quantity ] }
   end
 
+  test "assign_new_bags adds a bag in the chosen box for each part without one" do
+    @org.update!(ipn_generation_mode: "box_bag")
+    box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
+    order = create_order(organization: @org, supplier: @supplier, reference: "PO-NEW")
+    line = order.order_lines.create!(part: @part, quantity: 4)
+    sign_in @user
+
+    get order_path(order)
+    page = JSON.parse(@response.body[/data-page="app" type="application\/json"[^>]*>(.*?)<\/script>/m, 1])
+    assert_equal({ "existing" => 0, "new" => 1, "kept" => 0 }, page["props"]["bag_plan"])
+
+    assert_difference -> { ActivityEvent.count } => 1 do
+      post assign_new_bags_order_path(order), params: { box_id: box.id }
+    end
+
+    assert_redirected_to order_path(order)
+    assert_equal "1 new bag added to Box A for a component without one.", flash[:notice]
+    assert_equal "A-1", @part.reload.ipn
+    assert_equal [ [ @part.bag_id, 4 ] ], line.allocations.map { |a| [ a.storage_location_id, a.quantity ] }
+  end
+
+  test "assign_new_bags needs box & bag numbering and a coded box of the organization" do
+    box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
+    order = create_order(organization: @org, supplier: @supplier, reference: "PO-NEW2")
+    order.order_lines.create!(part: @part, quantity: 4)
+    sign_in @user
+
+    get order_path(order)
+    page = JSON.parse(@response.body[/data-page="app" type="application\/json"[^>]*>(.*?)<\/script>/m, 1])
+    assert_nil page["props"]["bag_plan"]
+    post assign_new_bags_order_path(order), params: { box_id: box.id }
+    assert_match(/Box & bag/, flash[:alert])
+
+    @org.update!(ipn_generation_mode: "box_bag")
+    foreign = create_storage_location(organization: create_organization, name: "Foreign", location_type: "box", code: "Z")
+    uncoded = create_storage_location(organization: @org, name: "No code", location_type: "box")
+    [ foreign, uncoded ].each do |target|
+      assert_no_difference -> { StorageLocation.count } do
+        post assign_new_bags_order_path(order), params: { box_id: target.id }
+      end
+      assert_match(/choose a box/i, flash[:alert])
+    end
+  end
+
   test "assign_bags is refused to viewers and on a received order" do
     order = create_order(organization: @org, supplier: @supplier, reference: "PO-BAGS2")
     viewer = create_user

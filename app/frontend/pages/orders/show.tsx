@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react'
 import { useState } from 'react'
-import { ArrowLeft, Plus, Trash2, Truck, PackageCheck, Ban, Pencil, ClipboardList, ShoppingCart, Boxes, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Truck, PackageCheck, Ban, Pencil, ClipboardList, ShoppingCart, Boxes, ShoppingBag, PackagePlus } from 'lucide-react'
 
 import { AppLayout } from '@/layouts/app-layout'
 import { usePermissions } from '@/hooks/use-permissions'
@@ -22,6 +22,7 @@ import {
 import { AddLineDialog } from '@/components/orders/add-line-dialog'
 import { AllocationDialog } from '@/components/orders/allocation-dialog'
 import { BulkZoneDialog } from '@/components/orders/bulk-zone-dialog'
+import { NewBagsDialog } from '@/components/orders/new-bags-dialog'
 import { EditOrderDialog } from '@/components/orders/edit-order-dialog'
 import { ImportProjectDialog } from '@/components/orders/import-project-dialog'
 import { OrderLinesTable } from '@/components/orders/order-lines-table'
@@ -34,12 +35,13 @@ const ADVANCE_LABEL: Partial<Record<Order['status'], { label: string; icon: type
   shipped: { get label() { return t('Mark as received') }, icon: PackageCheck },
 }
 
-export default function OrderShow({ order, suppliers, parts, categories, catalog_enabled, projects, mouser_cart_enabled, storage_locations }: OrderShowProps) {
+export default function OrderShow({ order, suppliers, parts, categories, catalog_enabled, projects, mouser_cart_enabled, storage_locations, bag_plan }: OrderShowProps) {
   const { canWrite } = usePermissions()
   const [addOpen, setAddOpen] = useState(false)
   const [allocLine, setAllocLine] = useState<OrderLine | null>(null)
   const [bulkZoneOpen, setBulkZoneOpen] = useState(false)
   const [fillingBags, setFillingBags] = useState(false)
+  const [newBagsOpen, setNewBagsOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -162,6 +164,19 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
                   {t('Fill from bags')}
                 </Button>
               )}
+              {bag_plan && order.lines.length > 0 && storage_locations.some((l) => l.next_bag_code) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setDialogKey((k) => k + 1)
+                    setNewBagsOpen(true)
+                  }}
+                >
+                  <PackagePlus className="size-4" />
+                  {t('New bags…')}
+                </Button>
+              )}
               {order.lines.length > 0 && storage_locations.length > 0 && (
                 <Button
                   size="sm"
@@ -224,6 +239,17 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
         order={order}
         storageLocations={storage_locations}
       />
+
+      {bag_plan && (
+        <NewBagsDialog
+          key={`bags-${dialogKey}`}
+          open={newBagsOpen}
+          onOpenChange={setNewBagsOpen}
+          order={order}
+          plan={bag_plan}
+          storageLocations={storage_locations}
+        />
+      )}
 
       <ImportProjectDialog open={importOpen} onOpenChange={setImportOpen} order={order} projects={projects} />
 
