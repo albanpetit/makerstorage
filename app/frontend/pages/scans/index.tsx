@@ -14,6 +14,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { QuantityInput } from '@/components/quantity-input'
 import { StorageLocationSelect } from '@/components/storage-location-select'
 import { typeMeta } from '@/components/storage-locations/zone-meta'
 import { t, tn, tx, intlLocale } from '@/lib/i18n'
@@ -119,6 +121,8 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
   })
   const [codeInput, setCodeInput] = useState('')
   const [delta, setDelta] = useState(0)
+  // "I counted N here": typed instead of tapping − / + N times.
+  const [countedText, setCountedText] = useState('')
   const [locationId, setLocationId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [detailPartId, setDetailPartId] = useState<number | null>(null)
@@ -179,6 +183,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
 
   useEffect(() => {
     setDelta(0)
+    setCountedText('')
     setLocationId('')
     setReceiveQuantity(labelResult?.label.quantity ? String(labelResult.label.quantity) : '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -231,6 +236,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
         location_name: selectedLocation.name,
       })
       setDelta(0)
+      setCountedText('')
       setSavedOffline(t('Saved on this device. It will be sent when the server can be reached.'))
       if (offline.online) void offline.sync()
       return
@@ -242,7 +248,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
       preserveState: true,
       onStart: () => setSubmitting(true),
       onFinish: () => setSubmitting(false),
-      onSuccess: () => setDelta(0),
+      onSuccess: () => { setDelta(0); setCountedText('') },
       onNetworkError: () => {
         unreachable()
         return false
@@ -501,7 +507,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                       <StorageLocationSelect
                         locations={part.locations.map((location) => (location.quantity > 0 ? { ...location, hint: location.quantity.toLocaleString(intlLocale()) } : location))}
                         value={String(selectedLocation?.id ?? '')}
-                        onValueChange={setLocationId}
+                        onValueChange={(id) => { setLocationId(id); setDelta(0); setCountedText('') }}
                         placeholder={t('Select a location')}
                       />
                     </div>
@@ -527,7 +533,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                           className="size-11 rounded-xl text-xl font-semibold text-red-600 dark:text-red-400"
                           aria-label={t('Remove one')}
                           disabled={!allowNegativeStock && projected <= 0}
-                          onClick={() => setDelta((d) => d - 1)}
+                          onClick={() => { setCountedText(''); setDelta((d) => d - 1) }}
                         >
                           −
                         </Button>
@@ -546,10 +552,29 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                           variant="outline"
                           className="size-11 rounded-xl text-xl font-semibold text-emerald-600 dark:text-emerald-400"
                           aria-label={t('Add one')}
-                          onClick={() => setDelta((d) => d + 1)}
+                          onClick={() => { setCountedText(''); setDelta((d) => d + 1) }}
                         >
                           +
                         </Button>
+                      </div>
+                      <div className="mt-3 flex items-center justify-center gap-2">
+                        <Label htmlFor="scan-counted" className="text-xs font-normal text-muted-foreground">
+                          {t('Counted here')}
+                        </Label>
+                        <div className="w-28">
+                          <QuantityInput
+                            id="scan-counted"
+                            className="h-9 text-center font-mono"
+                            placeholder={selectedLocation ? formatQuantity(selectedLocation.quantity) : '0'}
+                            value={countedText}
+                            disabled={!selectedLocation}
+                            onValueChange={(value) => {
+                              setCountedText(value)
+                              const counted = parseQuantity(value)
+                              setDelta(counted == null || !selectedLocation ? 0 : sumQuantities([ counted, -selectedLocation.quantity ]))
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   )}

@@ -2075,5 +2075,6 @@
     "one": "{count} composant trouvé",
     "other": "{count} composants trouvés"
   },
-  "Only the first {count} are listed: type more of the reference to narrow the search.": "Seuls les {count} premiers sont affichés : tapez davantage de la référence pour affiner la recherche."
+  "Only the first {count} are listed: type more of the reference to narrow the search.": "Seuls les {count} premiers sont affichés : tapez davantage de la référence pour affiner la recherche.",
+  "Counted here": "Compté ici"
 }
