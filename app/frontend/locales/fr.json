@@ -2076,5 +2076,9 @@
     "other": "{count} composants trouvés"
   },
   "Only the first {count} are listed: type more of the reference to narrow the search.": "Seuls les {count} premiers sont affichés : tapez davantage de la référence pour affiner la recherche.",
-  "Counted here": "Compté ici"
+  "Counted here": "Compté ici",
+  "This bag is free": "Ce sachet est libre",
+  "Create a part here": "Créer un composant ici",
+  "Store an existing part here…": "Ranger un composant existant ici…",
+  "Store": "Ranger"
 }

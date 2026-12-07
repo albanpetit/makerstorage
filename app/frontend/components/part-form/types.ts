@@ -271,6 +271,8 @@ export interface AddPartPrefill {
   provider?: string
   supplier_sku?: string
   quantity?: string
+  // A free bag scanned in the Scanner ("Create a part here").
+  bag_id?: string
 }
 
 // Box & bag numbering: a bag the part form can put the part in (the free ones,

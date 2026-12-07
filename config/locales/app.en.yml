@@ -489,6 +489,7 @@ en:
       part_created_successfully: Part created successfully.
       part_deleted_successfully: Part deleted successfully.
       part_updated_successfully: Part updated successfully.
+      part_stored_in_bag: "%{reference} is now stored in bag %{bag}."
       please_choose_a_csv_file_to: Please choose a CSV file to import.
       quantity_is_too_large: Quantity is too large
       select_at_least_one_part: Select at least one part.

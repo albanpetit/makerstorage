@@ -556,6 +556,7 @@ fr:
       part_created_successfully: Composant créé.
       part_deleted_successfully: Composant supprimé.
       part_updated_successfully: Composant mis à jour.
+      part_stored_in_bag: "%{reference} est maintenant rangé dans le sachet %{bag}."
       please_choose_a_csv_file_to: Choisissez un fichier CSV à importer.
       quantity_is_too_large: La quantité est trop grande
       select_at_least_one_part: Sélectionnez au moins un composant.

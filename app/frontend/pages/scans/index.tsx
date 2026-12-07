@@ -9,6 +9,7 @@ import { useOfflineScanner } from '@/hooks/use-offline-scanner'
 import { PageHeader } from '@/components/page-header'
 import { FlashMessages } from '@/components/flash-messages'
 import { PartDetailSheet } from '@/components/part-detail-sheet'
+import { PartPicker } from '@/components/part-picker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -659,6 +660,9 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                       </div>
                     </div>
                   )}
+                  {result.location.free_bag && canWrite && !onDevice && (
+                    <FreeBagActions bagId={result.location.id} />
+                  )}
                   {!onDevice && (
                     <Button variant="outline" className="mt-4 w-full" asChild>
                       <Link href={`/storage_locations?zone=${result.location.id}`}>
@@ -993,5 +997,46 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
         onOpenChange={(open) => !open && setDetailPartId(null)}
       />
     </AppLayout>
+  )
+}
+
+// Box & bag numbering: a scanned bag no part holds yet. Create a new part in it
+// (the add dialog opens with the bag picked), or move an existing part into it
+// (its stock follows, like changing the bag in the part form).
+function FreeBagActions({ bagId }: { bagId: number }) {
+  const [partId, setPartId] = useState('')
+  const [storing, setStoring] = useState(false)
+
+  const store = () => {
+    if (!partId) return
+    router.patch(`/parts/${partId}`, { part: { bag_id: String(bagId) }, return_to: 'scan', gather_stock: '1' }, {
+      preserveScroll: true,
+      onStart: () => setStoring(true),
+      onFinish: () => setStoring(false),
+    })
+  }
+
+  return (
+    <div className="mt-4 space-y-2 rounded-xl border border-dashed p-3">
+      <div className="text-xs font-medium text-muted-foreground">{t('This bag is free')}</div>
+      <Button className="w-full" asChild>
+        <Link href={`/parts?new=1&prefill[bag_id]=${bagId}`}>
+          <Plus className="size-4" />
+          {t('Create a part here')}
+        </Link>
+      </Button>
+      <div className="flex gap-2">
+        <PartPicker
+          className="min-w-0 flex-1"
+          value={partId}
+          onPick={(picked) => setPartId(picked ? String(picked.id) : '')}
+          placeholder={t('Store an existing part here…')}
+        />
+        <Button variant="outline" disabled={!partId || storing} onClick={store}>
+          <Check className="size-4" />
+          {t('Store')}
+        </Button>
+      </div>
+    </div>
   )
 }
