@@ -85,7 +85,7 @@ gem "devise", "~> 5.0"
 
 # French (and other) translations of Rails and Devise messages: validation
 # errors, dates, numbers, Devise flashes.
-gem "rails-i18n", "~> 8.0"
+gem "rails-i18n", "~> 8.1"
 gem "devise-i18n", "~> 1.15"
 
 # Claude API, for AI-assisted part entry (PartExtraction) with each
