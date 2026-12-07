@@ -72,6 +72,17 @@ class StorageLocation < ApplicationRecord
     "#{box_code}#{separator}#{position}"
   end
 
+  # Box & bag numbering: the code the next bag of each coded box would get
+  # (box => "A-4"), for pickers that offer a new bag. Boxes without a code
+  # can't hold bags, so they're left out.
+  def self.next_bag_codes(organization)
+    boxes = organization.storage_locations.of_type("box").where.not(code: [ nil, "" ]).alphabetical.to_a
+    last_positions = organization.storage_locations.bags.where(parent_id: boxes.map(&:id)).group(:parent_id).maximum(:position)
+    boxes.to_h do |box|
+      [ box, bag_code(box.code, last_positions.fetch(box.id, 0).to_i + 1, organization.ipn_separator) ]
+    end
+  end
+
   def bag?
     location_type == "bag"
   end

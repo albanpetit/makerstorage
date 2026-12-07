@@ -24,6 +24,57 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal [ "A-4" ], @box_a.add_bags!(1).map(&:code)
   end
 
+  test "next_bag_codes gives each coded box the code of its next bag" do
+    @box_a.add_bags!(3)
+    create_storage_location(organization: @org, name: "Box without code", location_type: "box")
+    create_storage_location(organization: create_organization, name: "Foreign box", location_type: "box", code: "Z")
+
+    assert_equal({ @box_a => "A-4", @box_b => "B-1" }, StorageLocation.next_bag_codes(@org))
+  end
+
+  test "allocate_lines_to_bags! sends unsplit lines to their part's bag and keeps hand-made splits" do
+    bag_1, bag_2, bag_3 = @box_a.add_bags!(3)
+    bagged = create_part(organization: @org, name: "Bagged") # takes A-1
+    assert_equal bag_1, bagged.bag
+    # Stocked in a bag without holding it (e.g. before box & bag numbering).
+    loose = create_part(organization: @org, name: "Loose", skip_bag_claim: true)
+    @org.update_columns(ipn_generation_mode: "manual")
+    stock(loose, bag_2, 2)
+    stock(loose, bag_3, 5)
+    @org.update_columns(ipn_generation_mode: "box_bag")
+    shelf = create_storage_location(organization: @org, location_type: "shelf")
+    unbagged = create_part(organization: @org, name: "Shelf only", skip_bag_claim: true)
+    stock(unbagged, shelf, 4)
+    split = create_part(organization: @org, name: "Split", skip_bag_claim: true)
+
+    order = create_order(organization: @org)
+    lines = [ bagged, loose, unbagged, split ].to_h { |part| [ part, order.order_lines.create!(part: part, quantity: 10) ] }
+    lines[split].allocations.create!(storage_location: shelf, quantity: 10)
+
+    assert_equal({ assigned: 2, kept: 1, without_bag: 1 }, order.allocate_lines_to_bags!)
+    assert_equal [ [ bag_1.id, 10 ] ], lines[bagged].allocations.reload.map { |a| [ a.storage_location_id, a.quantity ] }
+    assert_equal [ [ bag_3.id, 10 ] ], lines[loose].allocations.reload.map { |a| [ a.storage_location_id, a.quantity ] }
+    assert_empty lines[unbagged].allocations.reload
+    assert_equal [ shelf.id ], lines[split].allocations.reload.map(&:storage_location_id)
+  end
+
+  test "allocate_lines_to_bags! skips a bag another part holds" do
+    bag_1, bag_2 = @box_a.add_bags!(2)
+    holder = create_part(organization: @org, name: "Holder") # takes A-1
+    assert_equal bag_1, holder.bag
+    part = create_part(organization: @org, name: "Former occupant", skip_bag_claim: true)
+    @org.update_columns(ipn_generation_mode: "manual")
+    stock(part, bag_1, 8)
+    stock(part, bag_2, 1)
+    @org.update_columns(ipn_generation_mode: "box_bag")
+
+    order = create_order(organization: @org)
+    line = order.order_lines.create!(part: part, quantity: 3)
+    order.allocate_lines_to_bags!
+
+    assert_equal [ bag_2.id ], line.allocations.reload.map(&:storage_location_id)
+  end
+
   test "a bag must sit in a box that has a code" do
     shelf = create_storage_location(organization: @org, location_type: "shelf")
     bag = @org.storage_locations.build(location_type: "bag", parent: shelf)

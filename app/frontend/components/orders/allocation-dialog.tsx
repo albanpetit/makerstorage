@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { router } from '@inertiajs/react'
 import { Plus, X } from 'lucide-react'
 
@@ -36,6 +36,9 @@ function initialRows(line: OrderLine | null) {
 // `key`) when opening it for a line so the rows start from its saved split.
 export function AllocationDialog({ order, allocLine, onClose, storageLocations }: AllocationDialogProps) {
   const [allocRows, setAllocRows] = useState<{ storage_location_id: number | null; quantity: string }[]>(() => initialRows(allocLine))
+  // Zones and bags created from one row's picker, offered in every row.
+  const [createdZones, setCreatedZones] = useState<StorageLocationOption[]>([])
+  const zones = useMemo(() => [...storageLocations, ...createdZones], [storageLocations, createdZones])
 
   const patchAllocations = (line: OrderLine, allocations: { storage_location_id: number; quantity: number }[]) => {
     router.patch(
@@ -47,7 +50,10 @@ export function AllocationDialog({ order, allocLine, onClose, storageLocations }
 
   return (
     <Dialog open={allocLine !== null} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      {/* Grid children default to min-width: auto, so one row wider than the
+          dialog (long French buttons on a tablet) used to stretch every row
+          past its right edge: let them shrink and wrap instead. */}
+      <DialogContent className="sm:max-w-2xl [&>*]:min-w-0">
         {allocLine && (() => {
           const total = sumQuantities(allocRows.map((r) => parseQuantity(r.quantity) ?? 0))
           const remaining = sumQuantities([ allocLine.quantity, -total ])
@@ -71,12 +77,14 @@ export function AllocationDialog({ order, allocLine, onClose, storageLocations }
                 {allocRows.map((row, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <StorageLocationSelect
-                      locations={storageLocations}
+                      locations={zones}
                       value={row.storage_location_id != null ? String(row.storage_location_id) : ''}
                       onValueChange={(value) => setAllocRows((rows) => rows.map((r, idx) => (idx === i ? { ...r, storage_location_id: value ? Number(value) : null } : r)))}
                       placeholder={t('Select a zone')}
                       className="min-w-0 flex-1"
                       allowCreate
+                      allowNewBag
+                      onCreated={(zone) => setCreatedZones((list) => [...list, zone])}
                     />
                     <Input
                       type="number"
@@ -84,13 +92,14 @@ export function AllocationDialog({ order, allocLine, onClose, storageLocations }
                       step={quantityStep(allocLine.part.unit)}
                       value={row.quantity}
                       onChange={(e) => setAllocRows((rows) => rows.map((r, idx) => (idx === i ? { ...r, quantity: e.target.value } : r)))}
-                      className="h-9 w-20 text-right font-mono"
+                      className="h-9 w-20 shrink-0 text-right font-mono"
                     />
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon-sm"
                       aria-label={t('Remove zone')}
+                      className="shrink-0"
                       disabled={allocRows.length === 1}
                       onClick={() => setAllocRows((rows) => rows.filter((_, idx) => idx !== i))}
                     >
@@ -99,7 +108,7 @@ export function AllocationDialog({ order, allocLine, onClose, storageLocations }
                   </div>
                 ))}
 
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 pt-1">
                   <Button
                     type="button"
                     variant="ghost"
@@ -115,7 +124,7 @@ export function AllocationDialog({ order, allocLine, onClose, storageLocations }
                 </div>
               </div>
 
-              <DialogFooter className="sm:justify-between">
+              <DialogFooter className="sm:flex-wrap sm:justify-between">
                 <Button
                   type="button"
                   variant="ghost"
@@ -123,7 +132,7 @@ export function AllocationDialog({ order, allocLine, onClose, storageLocations }
                 >
                   {t('Clear (use default location)')}
                 </Button>
-                <div className="flex gap-2">
+                <div className="flex flex-col-reverse gap-2 sm:ml-auto sm:flex-row">
                   <Button type="button" variant="outline" onClick={onClose}>
                     {t('Cancel')}
                   </Button>

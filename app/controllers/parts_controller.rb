@@ -612,10 +612,7 @@ class PartsController < ApplicationController
   def bag_boxes
     return unless box_bag_mode?
 
-    boxes = current_organization.storage_locations.of_type("box").where.not(code: [ nil, "" ]).alphabetical.to_a
-    last_positions = current_organization.storage_locations.bags.where(parent_id: boxes.map(&:id)).group(:parent_id).maximum(:position)
-    boxes.map do |box|
-      next_code = StorageLocation.bag_code(box.code, last_positions.fetch(box.id, 0).to_i + 1, current_organization.ipn_separator)
+    StorageLocation.next_bag_codes(current_organization).map do |box, next_code|
       { id: box.id, name: box.name, next_code: next_code }
     end
   end

@@ -159,11 +159,47 @@ class Order < ApplicationRecord
     skipped
   end
 
+  # "Fill from bags" on the order page: each line with no split yet gets one
+  # full-quantity allocation at the bag its part already lives in
+  # (#stocked_bag_for). Lines already split by hand are kept as they are.
+  # Returns { assigned:, kept:, without_bag: } line counts.
+  def allocate_lines_to_bags!
+    counts = { assigned: 0, kept: 0, without_bag: 0 }
+
+    transaction do
+      order_lines.includes(:allocations, part: [ :bag, { part_storages: { storage_location: :bag_occupant } } ]).each do |line|
+        if line.allocations.any?
+          counts[:kept] += 1
+        elsif (bag = stocked_bag_for(line.part))
+          line.allocations.create!(storage_location: bag, quantity: line.quantity)
+          counts[:assigned] += 1
+        else
+          counts[:without_bag] += 1
+        end
+      end
+    end
+
+    counts
+  end
+
   def activity_label
     reference.presence || "##{id}"
   end
 
   private
+
+  # The bag a part's received units belong in: its own bag (box & bag
+  # numbering), else the bag where it has the most stock. Bags another part
+  # holds are left out, since stock can't go in there.
+  def stocked_bag_for(part)
+    return part.bag if part.bag
+
+    part.part_storages
+      .select { |storage| storage.quantity.positive? && storage.storage_location.bag? }
+      .reject { |storage| (occupant = storage.storage_location.bag_occupant) && occupant.id != part.id }
+      .max_by { |storage| [ storage.quantity, -storage.id ] }
+      &.storage_location
+  end
 
   def credit_stock(part, location, quantity, user)
     organization.stock_movements.create!(

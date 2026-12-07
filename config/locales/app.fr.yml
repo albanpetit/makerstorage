@@ -401,6 +401,16 @@ fr:
       storage_zone_set:
         one: Zone de stockage définie pour %{count} ligne.
         other: Zone de stockage définie pour %{count} lignes.
+      bags_assigned:
+        zero: Aucune ligne n’a été rangée dans un sachet.
+        one: "%{count} ligne rangée dans le sachet de son composant."
+        other: "%{count} lignes rangées dans le sachet de leur composant."
+      bags_kept:
+        one: "%{count} ligne déjà répartie a été conservée."
+        other: "%{count} lignes déjà réparties ont été conservées."
+      bags_missing:
+        one: "%{count} ligne n’a pas de composant en sachet."
+        other: "%{count} lignes n’ont pas de composant en sachet."
       supplier_order_imported:
         one: Commande %{supplier} %{reference} importée avec %{count} ligne.
         other: Commande %{supplier} %{reference} importée avec %{count} lignes.

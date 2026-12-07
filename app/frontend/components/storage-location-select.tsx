@@ -1,4 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox'
@@ -37,6 +39,9 @@ export interface StorageLocationOption {
   code?: string | null
   // Extra text at the end of the row (e.g. the quantity stored there).
   hint?: string
+  // Box & bag numbering: on a coded box, the code its next bag gets. Boxes
+  // carrying one are offered as "New bag" entries when `allowNewBag` is on.
+  next_bag_code?: string
 }
 
 interface StorageLocationSelectProps {
@@ -54,10 +59,17 @@ interface StorageLocationSelectProps {
   exclude?: Iterable<number>
   // Offer "Create zone …" in the list (off by default).
   allowCreate?: boolean
+  // Offer a "New bag" entry for each box carrying a `next_bag_code`: picking
+  // one adds the bag to its box right away and selects it (off by default).
+  allowNewBag?: boolean
+  // Called with each zone or bag created from here, so a parent holding
+  // several pickers (one per row) can list it in all of them.
+  onCreated?: (location: StorageLocationOption) => void
 }
 
 const PATH_SEPARATOR = ' > '
 const NONE = ''
+const NEW_BAG = 'new-bag:'
 
 interface Resolved {
   location: StorageLocationOption
@@ -69,6 +81,27 @@ const ownName = (location: StorageLocationOption) => location.short_name ?? loca
 
 function csrfToken(): string {
   return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? ''
+}
+
+// Whether +path+ is below +ancestor+ in the tree.
+const isInside = (path: string[], ancestor: string[]) =>
+  path.length > ancestor.length && ancestor.every((segment, i) => path[i] === segment)
+
+const bagNumber = (code: string | null | undefined) => Number(code?.match(/(\d+)$/)?.[1] ?? NaN)
+
+// The code a box's next bag gets: the server's `next_bag_code`, moved past
+// any bag of that box the list already holds (added from a picker since the
+// page loaded).
+function nextBagCode(box: StorageLocationOption, all: Resolved[]) {
+  const code = box.next_bag_code as string
+  let next = bagNumber(code)
+  if (Number.isNaN(next)) return code
+  for (const { location } of all) {
+    if (location.parent_id !== box.id || location.location_type !== 'bag') continue
+    const n = bagNumber(location.code)
+    if (n >= next) next = n + 1
+  }
+  return code.replace(/\d+$/, String(next))
 }
 
 // Segment-wise, case-insensitive: a parent sorts right before its children.
@@ -140,6 +173,8 @@ export function StorageLocationSelect({
   noneLabel,
   exclude,
   allowCreate = false,
+  allowNewBag = false,
+  onCreated,
 }: StorageLocationSelectProps) {
   // Zones created from here. The parent's `locations` may never refresh (e.g.
   // the part sidebar fetches its lists once), so we keep them locally.
@@ -151,6 +186,7 @@ export function StorageLocationSelect({
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [processing, setProcessing] = useState(false)
+  const [addingBag, setAddingBag] = useState(false)
 
   const all = useMemo(() => {
     const extra = created.filter((c) => !locations.some((existing) => existing.id === c.id))
@@ -160,9 +196,68 @@ export function StorageLocationSelect({
   const excluded = useMemo(() => new Set(exclude ?? []), [exclude])
 
   const options: ComboboxOption[] = useMemo(() => {
-    const zones = toOptions(all.filter((r) => !excluded.has(r.location.id)))
+    const shown = all.filter((r) => !excluded.has(r.location.id))
+    const zones = toOptions(shown)
+    // "New bag A-4" sits at the end of its box's bags in the tree, so it's
+    // found where the bag will be (and by "new", the code or the box name).
+    if (allowNewBag) {
+      for (let i = shown.length - 1; i >= 0; i--) {
+        const { location, path } = shown[i]
+        if (!location.next_bag_code) continue
+        let end = i + 1
+        while (end < shown.length && isInside(shown[end].path, path)) end++
+        const code = nextBagCode(location, all)
+        zones.splice(end, 0, {
+          value: `${NEW_BAG}${location.id}`,
+          label: t('New bag {code}', { code }),
+          description: t('in {name}', { name: path.join(PATH_SEPARATOR) }),
+          depth: location.parent_id !== undefined ? path.length : undefined,
+          keywords: [code, t('New bag')],
+          icon: <Plus className="size-4 shrink-0 text-muted-foreground" />,
+        })
+      }
+    }
     return noneLabel ? [{ value: NONE, label: noneLabel }, ...zones] : zones
-  }, [all, excluded, noneLabel])
+  }, [all, excluded, noneLabel, allowNewBag])
+
+  // "New bag in box X": the bag is added now (numbered by the server after
+  // the box's last one) and selected, like a zone created from here.
+  const addBag = async (boxId: number) => {
+    setAddingBag(true)
+    try {
+      const response = await fetch('/storage_locations', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken(),
+        },
+        body: JSON.stringify({ storage_location: { name: '', location_type: 'bag', parent_id: boxId, code: '' } }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (response.ok && data.storage_location) {
+        const bag = data.storage_location as StorageLocationOption
+        setCreated((list) => [...list, bag])
+        onCreated?.(bag)
+        onValueChange(String(bag.id))
+      } else {
+        const errors = (data.errors ?? {}) as Record<string, string>
+        toast.error(Object.values(errors)[0] ?? data.error ?? t('Could not add the bag.'))
+      }
+    } catch {
+      toast.error(t('Could not add the bag.'))
+    } finally {
+      setAddingBag(false)
+    }
+  }
+
+  const pick = (picked: string) => {
+    if (picked.startsWith(NEW_BAG)) {
+      void addBag(Number(picked.slice(NEW_BAG.length)))
+    } else {
+      onValueChange(picked)
+    }
+  }
 
   const parentOptions: ComboboxOption[] = useMemo(
     () => [
@@ -222,6 +317,7 @@ export function StorageLocationSelect({
       if (response.ok && data.storage_location) {
         const location = data.storage_location as StorageLocationOption
         setCreated((list) => [...list, location])
+        onCreated?.(location)
         onValueChange(String(location.id))
         setOpen(false)
       } else {
@@ -241,13 +337,13 @@ export function StorageLocationSelect({
         id={id}
         options={options}
         value={value}
-        onValueChange={onValueChange}
-        placeholder={placeholder}
+        onValueChange={pick}
+        placeholder={addingBag ? t('Adding the bag…') : placeholder}
         searchPlaceholder={t('Search zones or codes…')}
         emptyText={all.length === 0 ? t('No storage zone yet.') : t('No matching zone.')}
         className={cn('w-full', className)}
         contentClassName="min-w-[20rem]"
-        disabled={disabled}
+        disabled={disabled || addingBag}
         onCreate={allowCreate ? startCreate : undefined}
         createLabel={(query) => (query ? t('Create zone "{name}"', { name: query }) : t('New zone…'))}
       />
