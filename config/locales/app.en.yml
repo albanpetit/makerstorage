@@ -324,6 +324,16 @@ en:
       storage_zone_set:
         one: Storage zone set for %{count} line.
         other: Storage zone set for %{count} lines.
+      bags_assigned:
+        zero: No line was set to a bag.
+        one: "%{count} line set to the bag its component is in."
+        other: "%{count} lines set to the bag their component is in."
+      bags_kept:
+        one: "%{count} line already split was kept."
+        other: "%{count} lines already split were kept."
+      bags_missing:
+        one: "%{count} line has no component in a bag."
+        other: "%{count} lines have no component in a bag."
       supplier_order_imported:
         one: Imported %{supplier} order %{reference} with %{count} line.
         other: Imported %{supplier} order %{reference} with %{count} lines.

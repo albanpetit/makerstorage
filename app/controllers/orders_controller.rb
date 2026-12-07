@@ -4,8 +4,8 @@ class OrdersController < ApplicationController
   include Auth
 
   before_action :verify_organization_access
-  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order assign_storage]
-  before_action :set_order, only: %i[show update destroy advance import_project push_to_cart assign_storage]
+  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order assign_storage assign_bags]
+  before_action :set_order, only: %i[show update destroy advance import_project push_to_cart assign_storage assign_bags]
 
   def index
     orders = current_organization.orders
@@ -201,6 +201,23 @@ class OrdersController < ApplicationController
 
     count = @order.order_lines.size
     redirect_to order_path(@order), notice: t("flash.orders.storage_zone_set", count: count)
+  end
+
+  # "Fill from bags": lines not split yet go to the bag their part is already
+  # stocked in (Order#allocate_lines_to_bags!); hand-made splits are kept.
+  def assign_bags
+    unless @order.editable?
+      redirect_to order_path(@order), alert: t("flash.orders.this_order_is_and_can_no", status: t("order_statuses.#{@order.status}"))
+      return
+    end
+
+    counts = @order.allocate_lines_to_bags!
+    notice = [ t("flash.orders.bags_assigned", count: counts[:assigned]) ]
+    notice << t("flash.orders.bags_kept", count: counts[:kept]) if counts[:kept].positive?
+    notice << t("flash.orders.bags_missing", count: counts[:without_bag]) if counts[:without_bag].positive?
+    redirect_to order_path(@order), notice: notice.join(" ")
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to order_path(@order), alert: e.record.errors.full_messages.to_sentence
   end
 
   # Pushes this order's lines to a Mouser cart via the Order/Cart API, returning

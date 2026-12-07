@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react'
 import { useState } from 'react'
-import { ArrowLeft, Plus, Trash2, Truck, PackageCheck, Ban, Pencil, ClipboardList, ShoppingCart, Boxes } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Truck, PackageCheck, Ban, Pencil, ClipboardList, ShoppingCart, Boxes, ShoppingBag } from 'lucide-react'
 
 import { AppLayout } from '@/layouts/app-layout'
 import { usePermissions } from '@/hooks/use-permissions'
@@ -39,6 +39,7 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
   const [addOpen, setAddOpen] = useState(false)
   const [allocLine, setAllocLine] = useState<OrderLine | null>(null)
   const [bulkZoneOpen, setBulkZoneOpen] = useState(false)
+  const [fillingBags, setFillingBags] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -138,10 +139,29 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
         )}
 
         {/* Lines */}
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">{t('Components')}</h2>
           {canWrite && order.editable && (
             <div className="flex flex-wrap gap-2">
+              {/* Lines not split yet go to the bag their component is already
+                  in (OrdersController#assign_bags); hand-made splits stay. */}
+              {order.lines.length > 0 && storage_locations.some((l) => l.location_type === 'bag') && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={fillingBags}
+                  onClick={() =>
+                    router.post(`/orders/${order.id}/assign_bags`, {}, {
+                      preserveScroll: true,
+                      onStart: () => setFillingBags(true),
+                      onFinish: () => setFillingBags(false),
+                    })
+                  }
+                >
+                  <ShoppingBag className="size-4" />
+                  {t('Fill from bags')}
+                </Button>
+              )}
               {order.lines.length > 0 && storage_locations.length > 0 && (
                 <Button
                   size="sm"

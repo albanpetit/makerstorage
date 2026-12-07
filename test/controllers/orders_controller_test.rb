@@ -444,6 +444,42 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "assign_bags fills unsplit lines from the bags their parts are in" do
+    @org.update!(ipn_generation_mode: "box_bag")
+    box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
+    bag = box.add_bags!(1).first
+    bagged = create_part(organization: @org, category: @category, name: "Bagged")
+    assert_equal bag, bagged.bag
+    order = create_order(organization: @org, supplier: @supplier, reference: "PO-BAGS")
+    line = order.order_lines.create!(part: bagged, quantity: 4)
+    order.order_lines.create!(part: @part, quantity: 2)
+    sign_in @user
+
+    post assign_bags_order_path(order)
+
+    assert_redirected_to order_path(order)
+    assert_equal "1 line set to the bag its component is in. 1 line has no component in a bag.", flash[:notice]
+    assert_equal [ [ bag.id, 4 ] ], line.allocations.map { |a| [ a.storage_location_id, a.quantity ] }
+  end
+
+  test "assign_bags is refused to viewers and on a received order" do
+    order = create_order(organization: @org, supplier: @supplier, reference: "PO-BAGS2")
+    viewer = create_user
+    OrganizationMembership.create!(organization: @org, user: viewer, role: "viewer")
+    sign_in viewer
+    post "/organizations/#{@org.id}/switch"
+    order.order_lines.create!(part: @part, quantity: 2)
+    assert_no_difference -> { OrderLineAllocation.count } do
+      post assign_bags_order_path(order)
+    end
+    assert_match(/read-only/i, flash[:alert])
+
+    order.update_columns(status: "received")
+    sign_in @user
+    post assign_bags_order_path(order)
+    assert_match(/received/i, flash[:alert])
+  end
+
   test "advancing a bulk-assigned order credits stock into the chosen zone" do
     order = create_order(organization: @org, supplier: @supplier, status: "shipped", reference: "PO-3")
     order.order_lines.create!(part: @part, quantity: 5)

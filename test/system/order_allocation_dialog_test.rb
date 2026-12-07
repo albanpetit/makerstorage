@@ -96,4 +96,17 @@ class OrderAllocationDialogTest < ApplicationSystemTestCase
     assert_equal({ bag.id => 60, @box.children.bags.find_by!(position: 2).id => 40 },
                  @line.reload.allocations.to_h { |a| [ a.storage_location_id, a.quantity ] })
   end
+
+  test "fill from bags sets each line to the bag its component is in" do
+    bagged = create_part(organization: @org, name: "RC0402FR-0710KL") # takes the first free bag, A-1
+    @order.order_lines.create!(part: bagged, quantity: 50)
+    current_window.resize_to(*IPAD_LANDSCAPE)
+    visit order_path(@order)
+
+    click_on "Remplir depuis les sachets"
+
+    assert_text "1 ligne rangée dans le sachet de son composant. 1 ligne n’a pas de composant en sachet."
+    assert_text "Bag A-1"
+    assert_equal [ bagged.bag_id ], @order.order_lines.find_by!(part: bagged).allocations.map(&:storage_location_id)
+  end
 end
