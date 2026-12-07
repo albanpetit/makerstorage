@@ -10,6 +10,7 @@ en:
         assembly_too_deep: would nest sub-assemblies more than %{count} levels deep
         attachment_size: must be smaller than %{size}
         attachment_type: must be a %{types} file
+        storage_quota_exceeded: would exceed the organization's %{quota} of storage
         bag_codes_taken: 'would give bags codes already in use: %{codes}'
         bag_held_by: '%{code} is %{part}''s bag: pick another bag'
         bag_is_other_ipn: '%{code} is already another part''s IPN'
@@ -74,6 +75,7 @@ en:
       unreadable: Claude's answer could not be read. Please try again.
       unsupported_file: '%{name} is not a JPEG, PNG, GIF or WebP photo or a PDF.'
     backup:
+      organization_limit_reached: You already own %{count} organizations, the most this server allows. Delete one first.
       data_too_large: '%{file} is too large.'
       inconsistent: 'The backup could not be restored (%{error}): its data is inconsistent.'
       invalid_json: '%{file} is not valid JSON.'
@@ -101,6 +103,7 @@ en:
       token_unreadable: DigiKey returned an unreadable token response
       unreachable: 'Could not reach DigiKey: %{error}'
     github:
+      busy: Another GitHub fetch is running on the server. Try again in a moment.
       file_too_large: '%{name} is too large to keep.'
       files_too_large: The KiCad files in %{location} are too large to keep (over %{size} zipped).
       forbidden: GitHub refused access to %{repository}.
@@ -162,6 +165,7 @@ en:
       invalid: "This scan couldn't be read."
       not_found: "The part or the zone no longer exists."
     organization_merge:
+      storage_quota_exceeded: The merged files would exceed the organization's %{quota} of storage.
       into_demo: Nothing can be merged into a demo organization.
       into_itself: An organization can't be merged into itself.
       personal: A personal organization can't be merged into another one.
@@ -208,6 +212,7 @@ en:
       skipped_files:
         one: ' Skipped %{count} file that couldn''t be restored.'
         other: ' Skipped %{count} files that couldn''t be restored.'
+      too_many_exports: Too many backups downloaded. Please try again later.
       too_many_restores_please_try_again: Too many restores. Please try again later.
     categories:
       category_created: Category "%{category_name}" created.
@@ -338,6 +343,8 @@ en:
         other: '%{count} BOM lines had no matching part and were skipped.'
       use_mark_received_to_receive_an: Use “Mark received” to receive an order so stock is credited.
     organizations:
+      organization_limit_reached: You already own %{count} organizations, the most this server allows.
+      too_many_created: Too many organizations created. Please try again later.
       reset_done:
         one: "\"%{name}\" was reset (%{count} part removed)."
         other: "\"%{name}\" was reset (%{count} parts removed)."
@@ -515,6 +522,7 @@ en:
         one: Fetched %{count} KiCad file from %{location} (%{sha}).
         other: Fetched %{count} KiCad files from %{location} (%{sha}).
       no_schematic: No schematic with components among them, so the BOM is unchanged.
+      too_many_syncs: Too many GitHub fetches. Please try again later.
       unlinked: Unlinked from GitHub. The files fetched so far stay with the project.
       up_to_date: Already up to date with %{location} (%{sha}).
     project_lines:

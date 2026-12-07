@@ -27,6 +27,10 @@ module OrganizationBackup
     end
 
     def import!
+      # A restore makes a new organization the user owns (with its own quota).
+      if @user.organization_limit_reached?
+        raise Error, I18n.t("errors.backup.organization_limit_reached", count: Rails.configuration.x.max_organizations_per_user)
+      end
       raise Error, I18n.t("errors.backup.too_large", size: ActiveSupport::NumberHelper.number_to_human_size(MAX_ARCHIVE_SIZE)) if File.size(@path) > MAX_ARCHIVE_SIZE
 
       Zip::File.open(@path) do |zip|
@@ -228,6 +232,7 @@ module OrganizationBackup
 
       file = zip.find_entry(entry["path"].to_s)
       return false if file.nil? || file.directory? || file.size > limits[:max_size]
+      return false unless AttachmentValidation.fits_quota?(organization, file.size)
 
       blob = ActiveStorage::Blob.create_and_upload!(
         io: StringIO.new(file.get_input_stream.read),
