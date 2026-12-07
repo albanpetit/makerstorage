@@ -291,7 +291,7 @@ export default function OrdersIndex({ orders, suppliers, mouser_order_enabled, d
 
               <div className="space-y-2">
                 <Label htmlFor="import-order-number">
-                  {importForm.data.provider === 'digikey' ? t('Sales order number') : t('Web order number')}
+                  {importForm.data.provider === 'digikey' ? t('Sales order number') : t('Web or sales order number')}
                 </Label>
                 <Input
                   id="import-order-number"
