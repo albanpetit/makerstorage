@@ -50,8 +50,21 @@ export interface SupplierLabelResult {
   open_orders: Array<{ id: number; reference: string | null; quantity: number }>
 }
 
+/** One of the parts a code or a typed search names (ScansController#part_matches). */
+export interface ScanMatch {
+  id: number
+  reference: string
+  name: string
+  ipn: string | null
+  mpn: string | null
+  sku: string | null
+  supplier_skus: string[]
+  total_quantity: number
+}
+
 export type ScanResult =
   | { kind: 'part'; part: ScannedPart }
+  | { kind: 'matches'; parts: ScanMatch[]; more: boolean }
   | { kind: 'location'; location: ScannedZone }
   | SupplierLabelResult
   | { kind: 'unknown' }
@@ -111,6 +124,9 @@ export interface PendingScan {
 const PART_CODE = /^part:(\d+)$/i
 const ZONE_CODE = /^zone:(\d+)$/i
 const ZONE_CONTENTS_LIMIT = 50
+// ScanCode::SEARCH_MIN_LENGTH / SEARCH_LIMIT.
+const SEARCH_MIN_LENGTH = 2
+const SEARCH_LIMIT = 10
 
 /** ScanCode.normalize: a label's `https://host/scan?code=…` link read as its code. */
 export function normalizeCode(raw: string): string {
@@ -152,15 +168,26 @@ export class OfflineLookup {
     this.locationsById = new Map(snapshot.locations.map((location) => [location.id, location]))
   }
 
-  lookup(code: string): ScanResult {
+  /**
+   * ScansController#lookup: a read code names one record exactly; a typed one
+   * (`search`) may also be part of an MPN, a supplier part number or a name.
+   */
+  lookup(code: string, { search = false }: { search?: boolean } = {}): ScanResult {
     const label = parseSupplierLabel(code)
     if (label) return this.labelResult(label)
 
-    const part = this.findPart(code)
-    if (part) return { kind: 'part', part: this.serializePart(part) }
+    const parts = this.findParts(code)
+    if (parts.length > 1) return this.matches(parts, false)
+    if (parts.length === 1) return { kind: 'part', part: this.serializePart(parts[0]) }
 
     const location = this.findLocation(code)
     if (location) return { kind: 'location', location: this.serializeLocation(location) }
+
+    if (search) {
+      const { found, more } = this.search(code)
+      if (found.length === 1 && !more) return { kind: 'part', part: this.serializePart(found[0]) }
+      if (found.length > 0) return this.matches(found, more)
+    }
 
     return { kind: 'unknown' }
   }
@@ -170,15 +197,58 @@ export class OfflineLookup {
     return part ? this.serializePart(part) : null
   }
 
-  // IPNs first: unique per organization and what labels print.
-  private findPart(code: string): OfflinePart | undefined {
+  // ScanCode#parts_matching: the IPN first (unique per organization and what
+  // labels print), else every part whose barcode, SKU, MPN or supplier part
+  // number is the code.
+  private findParts(code: string): OfflinePart[] {
     const parts = this.snapshot.parts
     const match = code.match(PART_CODE)
-    if (match) return parts.find((part) => part.id === Number(match[1]))
+    if (match) return parts.filter((part) => part.id === Number(match[1]))
 
     const lower = code.toLowerCase()
-    return parts.find((part) => same(part.ipn, lower))
-      ?? parts.find((part) => same(part.barcode, lower) || same(part.sku, lower) || same(part.mpn, lower))
+    const byIpn = parts.find((part) => same(part.ipn, lower))
+    if (byIpn) return [byIpn]
+    return parts.filter((part) => same(part.barcode, lower) || same(part.sku, lower) || same(part.mpn, lower)
+      || part.supplier_skus.some((supplierSku) => same(supplierSku, lower)))
+  }
+
+  // ScanCode#search: parts whose codes or name contain the text, the ones
+  // starting with it first, then by name.
+  private search(query: string): { found: OfflinePart[]; more: boolean } {
+    const text = query.trim().toLowerCase()
+    if (text.length < SEARCH_MIN_LENGTH) return { found: [], more: false }
+
+    const fields = (part: OfflinePart) => [part.ipn, part.mpn, part.sku, part.barcode, part.name, ...part.supplier_skus]
+      .filter((value): value is string => !!value)
+      .map((value) => value.toLowerCase())
+    const ranked = this.snapshot.parts
+      .map((part) => ({ part, values: fields(part) }))
+      .filter(({ values }) => values.some((value) => value.includes(text)))
+      .map(({ part, values }) => ({
+        part,
+        // Supplier part numbers only count as contained, like the server's ranking.
+        rank: values.slice(0, values.length - part.supplier_skus.length).some((value) => value.startsWith(text)) ? 0 : 1,
+      }))
+      .sort((a, b) => a.rank - b.rank || a.part.name.localeCompare(b.part.name) || a.part.id - b.part.id)
+      .map(({ part }) => part)
+    return { found: ranked.slice(0, SEARCH_LIMIT), more: ranked.length > SEARCH_LIMIT }
+  }
+
+  private matches(parts: OfflinePart[], more: boolean): ScanResult {
+    return {
+      kind: 'matches',
+      more,
+      parts: parts.map((part) => ({
+        id: part.id,
+        reference: part.reference,
+        name: part.name,
+        ipn: part.ipn,
+        mpn: part.mpn,
+        sku: part.sku,
+        supplier_skus: part.supplier_skus,
+        total_quantity: [...(this.stock.get(part.id)?.values() ?? [])].reduce((sum, quantity) => sum + quantity, 0),
+      })),
+    }
   }
 
   private findLocation(code: string): OfflineLocation | undefined {

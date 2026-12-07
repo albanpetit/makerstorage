@@ -19,7 +19,7 @@ class ScansController < ApplicationController
 
     render inertia: "scans/index", props: {
       code: code.presence,
-      result: code.present? ? lookup(code) : nil,
+      result: code.present? ? lookup(code, search: params[:search].present?) : nil,
       # Set when a part is opened from a scanned zone's contents, so the count
       # targets that zone rather than the part's largest stock.
       preferred_location_id: current_organization.storage_locations.find_by(id: params[:zone])&.id,
@@ -105,17 +105,56 @@ class ScansController < ApplicationController
     params.require(:receipt).permit(:part_id, :storage_location_id, :quantity, :reference)
   end
 
-  def lookup(code)
+  # A code read by a camera or a hardware scanner names one record exactly. A
+  # code typed in the page's field (+search+) may also be part of an MPN, a
+  # supplier's part number or a name: one part found opens it, several are
+  # listed to pick from. Several parts sharing an exact code (one's MPN is
+  # another's barcode, SKU or supplier part number) are listed too.
+  def lookup(code, search: false)
     scan = ScanCode.new(current_organization)
     if (label = SupplierLabel.parse(code))
-      label_lookup(label)
-    elsif (part = scan.part(code))
-      { kind: "part", part: serialize_part(part) }
-    elsif (location = scan.location(code))
-      { kind: "location", location: serialize_location(location) }
-    else
-      { kind: "unknown" }
+      return label_lookup(label)
     end
+
+    parts = scan.parts_matching(code)
+    return part_matches(parts) if parts.many?
+    return { kind: "part", part: serialize_part(parts.first) } if parts.one?
+
+    if (location = scan.location(code))
+      return { kind: "location", location: serialize_location(location) }
+    end
+
+    if search
+      found, more = scan.search(code)
+      return { kind: "part", part: serialize_part(found.first) } if found.one? && !more
+      return part_matches(found, more: more) if found.any?
+    end
+
+    { kind: "unknown" }
+  end
+
+  # The parts a code or search names, for the page to pick one from.
+  def part_matches(parts, more: false)
+    totals = PartStorage.where(part_id: parts.map(&:id)).group(:part_id).sum(:quantity)
+    supplier_skus = PartSupplier.where(part_id: parts.map(&:id)).where.not(supplier_sku: [ nil, "" ])
+      .order(:id).pluck(:part_id, :supplier_sku).group_by(&:first)
+
+    {
+      kind: "matches",
+      more: more,
+      parts: parts.map do |part|
+        {
+          id: part.id,
+          reference: part.reference,
+          name: part.name,
+          ipn: part.ipn,
+          mpn: part.mpn,
+          sku: part.sku,
+          supplier_skus: supplier_skus.fetch(part.id, []).map(&:last),
+          total_quantity: Quantity.normalize(totals.fetch(part.id, 0))
+        }
+      end
+    }
   end
 
   def label_lookup(label)

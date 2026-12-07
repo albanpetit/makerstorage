@@ -604,7 +604,7 @@
   "IPN generation mode": "Mode de génération des IPN",
   "IPN prefix": "Préfixe IPN",
   "IPN separator": "Séparateur IPN",
-  "IPN, barcode, SKU, MPN, or zone code…": "IPN, code-barres, SKU, MPN ou code de zone…",
+  "IPN, MPN, supplier part number, name or zone code…": "IPN, MPN, référence fournisseur, nom ou code de zone…",
   "IPNs reassigned": "IPN réattribués",
   "Identifiers, classification, specifications": "Identifiants, classement, caractéristiques",
   "Image": "Image",
@@ -737,7 +737,7 @@
   "Log in to access your inventory.": "Connectez-vous pour accéder à votre inventaire.",
   "Log out": "Se déconnecter",
   "Logging in...": "Connexion…",
-  "Look up code": "Chercher le code",
+  "Look up": "Chercher",
   "Look up from supplier catalog": "Chercher dans un catalogue fournisseur",
   "Lookup failed.": "La recherche a échoué.",
   "Lot": "Lot",
@@ -924,7 +924,7 @@
   "No parameters yet: define them on the {link} page.": "Aucun paramètre pour l’instant : définissez-les sur la page {link}.",
   "No parent (top-level)": "Aucune (premier niveau)",
   "No part in the inventory matches this label's part numbers.": "Aucun composant de l’inventaire ne correspond aux références de cette étiquette.",
-  "No part or storage zone matches this code. Codes are matched against part IPNs, barcodes, SKUs, MPNs, zone codes, and DigiKey, Mouser or LCSC bag labels.": "Aucun composant ni aucune zone de stockage ne correspond à ce code. Les codes sont comparés aux IPN, codes-barres, SKU et MPN des composants, aux codes de zone et aux étiquettes de sachets DigiKey, Mouser ou LCSC.",
+  "No part or storage zone matches this code. Codes are matched against part IPNs, barcodes, SKUs, MPNs, supplier part numbers, zone codes, and DigiKey, Mouser or LCSC bag labels. Typed text also finds parts whose references or name contain it.": "Aucun composant ni aucune zone de stockage ne correspond à ce code. Les codes sont comparés aux IPN, codes-barres, SKU, MPN et références fournisseur des composants, aux codes de zone et aux étiquettes de sachets DigiKey, Mouser ou LCSC. Un texte saisi trouve aussi les composants dont une référence ou le nom le contient.",
   "No parts have been added yet.": "Aucun composant n’a encore été ajouté.",
   "No parts yet": "Aucun composant",
   "No parts yet.": "Aucun composant pour l’instant.",
@@ -2067,5 +2067,11 @@
   "Legal notice": "Mentions légales",
   "Legal": "Informations légales",
   "In its bag ({code})": "Dans son sachet ({code})",
-  "Recorded in the stock history as the opening stock.": "Enregistré dans l’historique du stock comme stock initial."
+  "Recorded in the stock history as the opening stock.": "Enregistré dans l’historique du stock comme stock initial.",
+  "Several parts": "Plusieurs composants",
+  "{count} parts found": {
+    "one": "{count} composant trouvé",
+    "other": "{count} composants trouvés"
+  },
+  "Only the first {count} are listed: type more of the reference to narrow the search.": "Seuls les {count} premiers sont affichés : tapez davantage de la référence pour affiner la recherche."
 }

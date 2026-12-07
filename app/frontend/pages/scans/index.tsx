@@ -52,8 +52,16 @@ interface LocalScan {
   code: string
   // Set when a part is opened from a scanned zone's contents.
   zoneId: number | null
+  // Typed in the page's field: may also be part of an MPN, a supplier part
+  // number or a name (see ScansController#lookup).
+  search: boolean
   // Distinguishes two scans of the same code (each starts a fresh count).
   nonce: number
+}
+
+interface LookupOptions {
+  zoneId?: number | null
+  search?: boolean
 }
 
 const STOCK_STATUS_CLASS: Record<ScannedPart['stock_status'], string> = {
@@ -123,7 +131,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
   // queued, so the stock shown includes them.
   const code = localScan ? localScan.code : serverCode
   const result: ScanResult | null = localScan
-    ? (offline.lookup?.lookup(localScan.code) ?? { kind: 'unknown' })
+    ? (offline.lookup?.lookup(localScan.code, { search: localScan.search }) ?? { kind: 'unknown' })
     : serverResult
   const preferred_location_id = localScan ? localScan.zoneId : serverPreferredLocationId
   const scanKey = localScan ? `${localScan.code}#${localScan.nonce}` : serverCode
@@ -132,17 +140,21 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
   // creating a part) are hidden while scans are answered on the device.
   const onDevice = offline.active || localScan !== null
 
-  const scanLocally = (raw: string, zoneId: number | null = null) => {
-    setLocalScan((previous) => ({ code: normalizeCode(raw), zoneId, nonce: (previous?.nonce ?? 0) + 1 }))
+  const scanLocally = (raw: string, { zoneId = null, search = false }: LookupOptions = {}) => {
+    setLocalScan((previous) => ({ code: normalizeCode(raw), zoneId, search, nonce: (previous?.nonce ?? 0) + 1 }))
   }
 
-  const lookupCode = (raw: string, zoneId: number | null = null) => {
+  const lookupCode = (raw: string, options: LookupOptions = {}) => {
     setSavedOffline(null)
     if (offline.active) {
-      scanLocally(raw, zoneId)
+      scanLocally(raw, options)
       return
     }
-    router.get('/scan', zoneId ? { code: raw, zone: zoneId } : { code: raw }, {
+    router.get('/scan', {
+      code: raw,
+      ...(options.zoneId ? { zone: options.zoneId } : {}),
+      ...(options.search ? { search: 1 } : {}),
+    }, {
       preserveState: true,
       preserveScroll: true,
       // Only what a scan changes: the server skips the recent scans, the
@@ -151,7 +163,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
       onSuccess: () => setLocalScan(null),
       onNetworkError: () => {
         offline.markUnreachable()
-        if (offline.lookup) scanLocally(raw, zoneId)
+        if (offline.lookup) scanLocally(raw, options)
         return false
       },
     })
@@ -188,7 +200,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
   const waiting = offline.pending.filter((scan) => !scan.error).length
   useEffect(() => {
     if (localScan && offline.online && !offline.syncing && waiting === 0 && delta === 0) {
-      lookupCode(localScan.code, localScan.zoneId)
+      lookupCode(localScan.code, { zoneId: localScan.zoneId, search: localScan.search })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offline.online, offline.syncing, waiting])
@@ -198,7 +210,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
     const trimmed = codeInput.trim()
     if (!trimmed) return
     setCodeInput('')
-    lookupCode(trimmed)
+    lookupCode(trimmed, { search: true })
   }
 
   const unreachable = () => {
@@ -299,6 +311,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
     : result.kind === 'part' ? t('Part')
     : result.kind === 'location' ? t('Zone')
     : result.kind === 'supplier_label' ? t('Supplier label')
+    : result.kind === 'matches' ? t('Several parts')
     : t('Unknown')
 
   return (
@@ -401,12 +414,12 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
               <Input
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value)}
-                placeholder={t('IPN, barcode, SKU, MPN, or zone code…')}
+                placeholder={t('IPN, MPN, supplier part number, name or zone code…')}
                 className="h-11 border-zinc-800 bg-zinc-900 text-zinc-50 placeholder:text-zinc-500"
               />
               <Button type="submit" variant="outline" className="h-11 w-full border-zinc-700 bg-zinc-900 text-zinc-50 hover:bg-zinc-800 hover:text-zinc-50">
                 <ScanLine className="size-4" />
-                {t('Look up code')}
+                {t('Look up')}
               </Button>
             </form>
 
@@ -608,7 +621,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                             type="button"
                             variant="ghost"
                             className="flex h-auto w-full items-center justify-start gap-3 rounded-none px-3 py-2 text-left font-normal"
-                            onClick={() => lookupCode(`part:${item.id}`, result.location.id)}
+                            onClick={() => lookupCode(`part:${item.id}`, { zoneId: result.location.id })}
                           >
                             <span className="min-w-0 flex-1">
                               <span className="block truncate font-mono text-sm font-semibold">{item.reference}</span>
@@ -800,11 +813,45 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
               </Card>
             )}
 
+            {result?.kind === 'matches' && code && (
+              <Card className="gap-0 overflow-hidden py-0">
+                <ResultCardHeader tone="success" label={tn('{count} part found', '{count} parts found', result.parts.length)} code={code} />
+                <div className="divide-y">
+                  {result.parts.map((match) => (
+                    <Button
+                      key={match.id}
+                      type="button"
+                      variant="ghost"
+                      className="flex h-auto w-full items-center justify-start gap-3 rounded-none px-4 py-2.5 text-left font-normal"
+                      onClick={() => lookupCode(`part:${match.id}`)}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-mono text-sm font-semibold">{match.reference}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{match.name}</span>
+                        <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                          {[match.ipn, match.mpn, match.sku, ...match.supplier_skus]
+                            .filter((value, index, all): value is string => !!value && all.indexOf(value) === index)
+                            .join(' · ')}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-mono text-sm font-semibold">{match.total_quantity.toLocaleString(intlLocale())}</span>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                    </Button>
+                  ))}
+                </div>
+                {result.more && (
+                  <div className="border-t px-4 py-2 text-xs text-muted-foreground">
+                    {t('Only the first {count} are listed: type more of the reference to narrow the search.', { count: result.parts.length })}
+                  </div>
+                )}
+              </Card>
+            )}
+
             {result?.kind === 'unknown' && code && (
               <Card className="gap-0 overflow-hidden py-0">
                 <ResultCardHeader tone="error" label={t('✗ Unknown code')} code={code} />
                 <CardContent className="px-4 py-5 text-sm text-muted-foreground">
-                  {t('No part or storage zone matches this code. Codes are matched against part IPNs, barcodes, SKUs, MPNs, zone codes, and DigiKey, Mouser or LCSC bag labels.')}
+                  {t('No part or storage zone matches this code. Codes are matched against part IPNs, barcodes, SKUs, MPNs, supplier part numbers, zone codes, and DigiKey, Mouser or LCSC bag labels. Typed text also finds parts whose references or name contain it.')}
                 </CardContent>
               </Card>
             )}

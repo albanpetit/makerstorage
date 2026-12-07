@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '@/lib/i18n'
+import { loadWasmDecoder, type FrameDecoder } from '@/lib/barcode-decoder'
 
 // Symbologies we read: QR (zones) plus the common 1D/2D barcodes on part labels.
 const SCAN_FORMATS = [
@@ -15,12 +16,15 @@ const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   height: { ideal: 720 },
 }
 
-// ZXing decodes in JavaScript, so it reads only the centered square the
-// viewfinder shows, scaled down to at most this many pixels a side: a 720p
-// frame read whole costs about twice as much and mostly holds background.
+// Without BarcodeDetector, frames are decoded by ZXing: only the centered
+// square the viewfinder shows (the rest is background), scaled down to at most
+// this many pixels a side. The WebAssembly reader takes a 720p frame's whole
+// square; the JavaScript port, kept as a fallback, is slower and gets less.
+const WASM_MAX_SIDE = 720
 const ZXING_MAX_SIDE = 600
-// Pause between two ZXing attempts, so the page stays responsive. (ZXing's
-// own loop waits 500 ms, which is what made the fallback feel slow.)
+// Pause between two attempts, so the page stays responsive. (ZXing's own
+// browser loop waits 500 ms, which is what made Safari feel slow.)
+const WASM_PAUSE_MS = 10
 const ZXING_PAUSE_MS = 40
 
 // Minimal shape of the browser-native BarcodeDetector (not yet in TS DOM libs).
@@ -85,7 +89,8 @@ interface BarcodeScannerOptions {
  * Camera barcode reading for a page: attach `videoRef` to an always-mounted
  * <video>, call `start()` from a click, and `onDecoded` receives each code.
  * Uses the browser's BarcodeDetector when there is one (Chrome, Android, Edge)
- * and falls back to ZXing (Safari, Firefox). The camera is released when the
+ * and falls back to ZXing compiled to WebAssembly (Safari, Firefox; see
+ * lib/barcode-decoder.ts). The camera is released when the
  * page unmounts.
  */
 export function useBarcodeScanner(onDecoded: (code: string) => void, { continuous = false, repeatDelayMs = 1500 }: BarcodeScannerOptions = {}) {
@@ -203,9 +208,57 @@ export function useBarcodeScanner(onDecoded: (code: string) => void, { continuou
         }
         rafRef.current = requestAnimationFrame(scan)
       } else {
-        // Fallback (Safari/Firefox): ZXing, restricted to the formats we use so
-        // it locks on faster than scanning for every possible symbology, on
-        // the visible square of each frame (see ZXING_MAX_SIDE).
+        // Safari and Firefox: ZXing on the visible square of each frame (see
+        // WASM_MAX_SIDE), the WebAssembly reader when it loads, else the
+        // JavaScript port.
+        const canvas = document.createElement('canvas')
+        const context = canvas.getContext('2d', { willReadFrequently: true })!
+        // Draws the frame's centered square into the canvas, false when the
+        // video has no frame yet.
+        const grabSquare = (maxSide: number) => {
+          const { videoWidth: width, videoHeight: height } = video
+          if (width === 0 || height === 0) return false
+          const side = Math.min(width, height)
+          const target = Math.min(side, maxSide)
+          if (canvas.width !== target) {
+            canvas.width = target
+            canvas.height = target
+          }
+          context.drawImage(video, (width - side) / 2, (height - side) / 2, side, side, 0, 0, target, target)
+          return true
+        }
+
+        let decodeFrame: FrameDecoder | null = null
+        try {
+          decodeFrame = await loadWasmDecoder()
+        } catch {
+          // WebAssembly refused (an old browser, or a CSP without
+          // 'wasm-unsafe-eval'): the JavaScript port below.
+        }
+        if (cancelled()) return
+
+        if (decodeFrame) {
+          const decode = decodeFrame
+          const scan = async () => {
+            if (scannedRef.current || !streamRef.current || cancelled()) return
+            if (grabSquare(WASM_MAX_SIDE)) {
+              try {
+                const text = await decode(context.getImageData(0, 0, canvas.width, canvas.height))
+                if (cancelled()) return
+                if (text) {
+                  handleDecoded(text)
+                  if (!continuous) return
+                }
+              } catch {
+                // A frame the reader couldn't take: try the next one.
+              }
+            }
+            timerRef.current = window.setTimeout(scan, WASM_PAUSE_MS)
+          }
+          void scan()
+          return
+        }
+
         const [{ BrowserMultiFormatReader }, { DecodeHintType, BarcodeFormat }] = await Promise.all([
           import('@zxing/browser'),
           import('@zxing/library'),
@@ -219,21 +272,11 @@ export function useBarcodeScanner(onDecoded: (code: string) => void, { continuou
           ] ],
         ])
         const reader = new BrowserMultiFormatReader(hints)
-        const canvas = document.createElement('canvas')
-        const context = canvas.getContext('2d', { willReadFrequently: true })!
         restoreWarnRef.current = silenceZxingWarnings()
 
         const scan = () => {
           if (scannedRef.current || !streamRef.current || cancelled()) return
-          const { videoWidth: width, videoHeight: height } = video
-          if (width > 0 && height > 0) {
-            const side = Math.min(width, height)
-            const target = Math.min(side, ZXING_MAX_SIDE)
-            if (canvas.width !== target) {
-              canvas.width = target
-              canvas.height = target
-            }
-            context.drawImage(video, (width - side) / 2, (height - side) / 2, side, side, 0, 0, target, target)
+          if (grabSquare(ZXING_MAX_SIDE)) {
             try {
               handleDecoded(reader.decodeFromCanvas(canvas).getText())
               if (!continuous) return
