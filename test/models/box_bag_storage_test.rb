@@ -51,11 +51,50 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     lines = [ bagged, loose, unbagged, split ].to_h { |part| [ part, order.order_lines.create!(part: part, quantity: 10) ] }
     lines[split].allocations.create!(storage_location: shelf, quantity: 10)
 
-    assert_equal({ assigned: 2, kept: 1, without_bag: 1 }, order.allocate_lines_to_bags!)
+    assert_equal({ assigned: 2, created: 0, kept: 1, without_bag: 1 }, order.allocate_lines_to_bags!)
     assert_equal [ [ bag_1.id, 10 ] ], lines[bagged].allocations.reload.map { |a| [ a.storage_location_id, a.quantity ] }
     assert_equal [ [ bag_3.id, 10 ] ], lines[loose].allocations.reload.map { |a| [ a.storage_location_id, a.quantity ] }
     assert_empty lines[unbagged].allocations.reload
     assert_equal [ shelf.id ], lines[split].allocations.reload.map(&:storage_location_id)
+  end
+
+  test "allocate_lines_to_bags! with a box gives every part without a bag a new one" do
+    bag_1, = @box_a.add_bags!(1)
+    bagged = create_part(organization: @org, name: "Bagged") # takes A-1
+    assert_equal bag_1, bagged.bag
+    bare = create_part(organization: @org, name: "Bare", skip_bag_claim: true)
+    typed = create_part(organization: @org, name: "Typed IPN", ipn: "OLD-1")
+    split = create_part(organization: @org, name: "Split", skip_bag_claim: true)
+    shelf = create_storage_location(organization: @org, location_type: "shelf")
+
+    order = create_order(organization: @org)
+    lines = [ bagged, bare, typed, split ].to_h { |part| [ part, order.order_lines.create!(part: part, quantity: 10) ] }
+    lines[split].allocations.create!(storage_location: shelf, quantity: 10)
+    assert_equal({ existing: 1, new: 2, kept: 1 }, order.bag_plan)
+
+    assert_equal({ assigned: 1, created: 2, kept: 1, without_bag: 0 }, order.allocate_lines_to_bags!(new_bags_in: @box_b))
+
+    assert_equal [ bag_1.id ], lines[bagged].allocations.reload.map(&:storage_location_id)
+    assert_equal [ "B-1", "B-1" ], [ bare.reload.ipn, bare.bag.code ]
+    assert_equal [ "B-2", "B-2" ], [ typed.reload.ipn, typed.bag.code ]
+    assert_equal [ [ bare.bag_id, 10 ] ], lines[bare].allocations.reload.map { |a| [ a.storage_location_id, a.quantity ] }
+    assert_equal [ typed.bag_id ], lines[typed].allocations.reload.map(&:storage_location_id)
+    assert_nil split.reload.bag
+    assert_equal({ existing: 0, new: 0, kept: 4 }, order.bag_plan)
+  end
+
+  test "allocate_lines_to_bags! with a box is all or nothing" do
+    good = create_part(organization: @org, name: "Good", skip_bag_claim: true)
+    bad = create_part(organization: @org, name: "Bad", skip_bag_claim: true)
+    bad.update_column(:name, "") # invalid now, so taking a bag fails
+    order = create_order(organization: @org)
+    order.order_lines.create!(part: good, quantity: 1)
+    order.order_lines.create!(part: bad, quantity: 1)
+
+    assert_raises(ActiveRecord::RecordInvalid) { order.allocate_lines_to_bags!(new_bags_in: @box_a) }
+    assert_empty @box_a.children.reload
+    assert_nil good.reload.bag
+    assert_equal 0, OrderLineAllocation.count
   end
 
   test "allocate_lines_to_bags! skips a bag another part holds" do

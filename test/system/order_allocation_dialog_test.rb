@@ -109,4 +109,27 @@ class OrderAllocationDialogTest < ApplicationSystemTestCase
     assert_text "Bag A-1"
     assert_equal [ bagged.bag_id ], @order.order_lines.find_by!(part: bagged).allocations.map(&:storage_location_id)
   end
+
+  test "new bags gives every component without a bag its own bag in one go" do
+    box_b = create_storage_location(organization: @org, name: "Boîte B", location_type: "box", code: "B")
+    box_b.add_bags!(2)
+    second = create_part(organization: @org, name: "RC0402FR-0731K6L", skip_bag_claim: true)
+    @order.order_lines.create!(part: second, quantity: 50)
+    current_window.resize_to(*IPAD_LANDSCAPE)
+    visit order_path(@order)
+
+    click_on "Nouveaux sachets…"
+    within("[role='dialog']") do
+      find("#new-bags-box").click
+    end
+    find("[role='option']", text: "Boîte B").click
+    within("[role='dialog']") do
+      assert_text(/2 nouveaux sachets.: B-3 à B-4/)
+      click_on "Ajouter 2 sachets"
+    end
+
+    assert_text "2 nouveaux sachets ajoutés à Boîte B"
+    assert_equal %w[B-3 B-4], [ @part.reload.ipn, second.reload.ipn ]
+    assert_equal [ @part.bag_id ], @line.allocations.reload.map(&:storage_location_id)
+  end
 end
