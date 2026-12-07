@@ -1,4 +1,5 @@
 {
+  "Columns": "Colonnes",
   " This includes parts hidden by your current filters.": " Y compris les composants masqués par vos filtres.",
   " {count} alerts have no preferred supplier and will be skipped.": {
     "one": " {count} alerte n’a pas de fournisseur préféré et sera ignorée.",
