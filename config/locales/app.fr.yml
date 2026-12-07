@@ -237,6 +237,11 @@ fr:
       into_itself: Une organisation ne peut pas être fusionnée avec elle-même.
       personal: Une organisation personnelle ne peut pas être fusionnée dans une autre.
       source_not_deleted: '%{name} n''a pas pu être supprimée une fois ses données déplacées.'
+    part_import:
+      file_missing: Le fichier a été perdu avant d’être lu (le serveur a redémarré). Importez-le à nouveau.
+      no_longer_allowed: 'Vous ne pouvez plus modifier les composants de cette organisation : l’import n’a pas été lancé.'
+      unexpected: Une erreur est survenue pendant l’import. Les lignes déjà lues sont conservées.
+      unreadable: Impossible de lire ce fichier comme un CSV.
     part_merge:
       failed: 'Les composants n’ont pas pu être fusionnés : %{error}'
       other_organization: Les composants d’une autre organisation ne peuvent pas être fusionnés.
@@ -396,6 +401,16 @@ fr:
       storage_zone_set:
         one: Zone de stockage définie pour %{count} ligne.
         other: Zone de stockage définie pour %{count} lignes.
+      bags_assigned:
+        zero: Aucune ligne n’a été rangée dans un sachet.
+        one: "%{count} ligne rangée dans le sachet de son composant."
+        other: "%{count} lignes rangées dans le sachet de leur composant."
+      bags_kept:
+        one: "%{count} ligne déjà répartie a été conservée."
+        other: "%{count} lignes déjà réparties ont été conservées."
+      bags_missing:
+        one: "%{count} ligne n’a pas de composant en sachet."
+        other: "%{count} lignes n’ont pas de composant en sachet."
       supplier_order_imported:
         one: Commande %{supplier} %{reference} importée avec %{count} ligne.
         other: Commande %{supplier} %{reference} importée avec %{count} lignes.
@@ -530,7 +545,12 @@ fr:
       choose_at_least_one_tag: Choisissez au moins un tag.
       could_not_parse_that_file_as: Impossible de lire ce fichier comme un CSV.
       enter_a_part_number_to_search: Saisissez une référence à rechercher.
+      import_already_running: Votre import précédent est encore en cours. Lancez le suivant quand il sera terminé.
+      import_started:
+        one: Import de %{count} ligne en cours. Vous pouvez continuer à travailler.
+        other: Import de %{count} lignes en cours. Vous pouvez continuer à travailler.
       import_complete_created_updated_skipped: 'Import terminé : %{created} créé(s), %{updated} mis à jour, %{skipped} ignoré(s).'
+      nothing_to_import: Ce fichier ne contient aucune ligne à importer.
       no_supplier_catalog_is_configured_add: Aucun catalogue fournisseur n’est configuré. Ajoutez une clé Mouser ou DigiKey, ou activez LCSC, dans les Réglages.
       no_supplier_was_assigned: 'Aucun fournisseur n''a été affecté : %{errors}.'
       part_created_successfully: Composant créé.
@@ -539,6 +559,7 @@ fr:
       please_choose_a_csv_file_to: Choisissez un fichier CSV à importer.
       quantity_is_too_large: La quantité est trop grande
       select_at_least_one_part: Sélectionnez au moins un composant.
+      too_many_import_rows: 'Ce fichier contient %{count} lignes : importez-en au plus %{max} à la fois.'
       too_many_ai_reads: Trop de lectures par l’IA en peu de temps. Patientez quelques minutes.
       tags:
         one: '%{count} tag'

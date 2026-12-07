@@ -57,6 +57,7 @@ Rails.application.routes.draw do
   resources :parts, except: %i[new] do
     collection do
       post :import
+      get "imports/:id", action: :import_status, as: :import_status
       post :lookup
       post :extract
       post :rows
@@ -154,6 +155,7 @@ Rails.application.routes.draw do
       post :import_project
       post :push_to_cart
       post :assign_storage
+      post :assign_bags
     end
     collection do
       post :import_supplier_order

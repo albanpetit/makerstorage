@@ -188,6 +188,21 @@ export function PartFormBody({
   const parameterNames = new Set(definitions.map((d) => d.name.toLowerCase()))
   const showField = (name: string) => !parameterNames.has(name)
 
+  // Box & bag numbering, add form: the code of the bag the part will take (the
+  // picked bag, the new bag's code, else the first free bag), where the opening
+  // stock goes unless another zone is picked.
+  const bagCode =
+    mode === 'add' && bagOptions
+      ? part.new_bag_box_id
+        ? bagBoxes?.find((box) => box.id.toString() === part.new_bag_box_id)?.next_code
+        : part.bag_id
+          ? bagOptions.find((bag) => bag.id.toString() === part.bag_id)?.code
+          : bagOptions[0]?.code
+      : undefined
+  const initialLocationIsBag =
+    !!initialLocationId &&
+    storageLocations?.find((location) => location.id.toString() === initialLocationId)?.location_type === 'bag'
+
   // A flat, human-readable list of every validation error so nothing is hidden —
   // fields living inside collapsed sections would otherwise show no error.
   const errorMessages = Object.entries(errors).map(([key, message]) =>
@@ -347,11 +362,13 @@ export function PartFormBody({
             <FieldContent>
               <Select
                 value={part.new_bag_box_id ? `new:${part.new_bag_box_id}` : part.bag_id || 'none'}
-                onValueChange={(value) =>
-                  value.startsWith('new:')
-                    ? setPart({ bag_id: '', new_bag_box_id: value.slice(4) })
-                    : setPart({ bag_id: value === 'none' ? '' : value, new_bag_box_id: '' })
-                }
+                onValueChange={(value) => {
+                  if (value.startsWith('new:')) setPart({ bag_id: '', new_bag_box_id: value.slice(4) })
+                  else setPart({ bag_id: value === 'none' ? '' : value, new_bag_box_id: '' })
+                  // The opening stock follows the bag: an initial location that
+                  // is another bag would split the part from its stock.
+                  if (initialLocationIsBag) onInitialLocationChange?.('')
+                }}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -428,7 +445,7 @@ export function PartFormBody({
                   locations={storageLocations}
                   value={initialLocationId ?? ''}
                   onValueChange={(value) => onInitialLocationChange?.(value)}
-                  noneLabel={bagOptions ? t('In its bag') : t('No location')}
+                  noneLabel={bagCode ? t('In its bag ({code})', { code: bagCode }) : t('No location')}
                   allowCreate
                 />
               </FieldContent>
@@ -441,11 +458,15 @@ export function PartFormBody({
                 <Input
                   inputMode={isDecimalUnit(part.unit) ? 'decimal' : 'numeric'}
                   placeholder="0"
-                  disabled={!initialLocationId}
+                  id="part-initial-quantity"
+                  disabled={!initialLocationId && !bagCode}
                   value={initialQuantity}
                   onChange={(e) => onInitialQuantityChange?.(cleanQuantityInput(e.target.value, part.unit))}
                 />
               </FieldContent>
+              <p className="text-xs text-muted-foreground">
+                {t('Recorded in the stock history as the opening stock.')}
+              </p>
               {errors['initial_quantity'] && <FieldError>{errors['initial_quantity']}</FieldError>}
             </Field>
           </>
