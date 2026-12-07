@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatMoney, formatUnitPrice } from '@/lib/money'
 import { intlLocale, t, tn } from '@/lib/i18n'
+import { formatQuantity } from '@/lib/quantity'
 
 export interface ProjectCostRow {
   part: { id: number; reference: string; name: string }
@@ -199,7 +200,7 @@ export function ProjectCostCard({ projectId, cost }: { projectId: number; cost: 
                   <TableCell className="max-w-[280px] truncate text-sm text-muted-foreground" title={line.label ?? undefined}>
                     {line.label ?? '—'}
                   </TableCell>
-                  <TableCell className="text-right font-mono">{line.quantity}</TableCell>
+                  <TableCell className="text-right font-mono">{formatQuantity(line.quantity)}</TableCell>
                   <TableCell colSpan={3} className="text-right">
                     <Badge variant="outline" className="border-red-500/50 text-red-700 dark:text-red-400">{t('Not in inventory')}</Badge>
                   </TableCell>

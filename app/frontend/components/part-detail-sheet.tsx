@@ -50,6 +50,7 @@ import { PriceHistory, type PricePoint } from '@/components/parts/price-history'
 import { t, intlLocale, tn, tx } from '@/lib/i18n'
 import { formatQuantity, sumQuantities } from '@/lib/quantity'
 import { QuantityInput } from '@/components/quantity-input'
+import { formatMoney } from '@/pages/orders/helpers'
 
 interface PartSupplierEntry {
   id: number
@@ -496,7 +497,7 @@ export function PartDetailSheet({
                     { label: t('In stock'), value: formatQuantity(part.total_quantity, part.unit), className: stockKey === 'ok' ? '' : stockKey === 'low' ? 'text-amber-600 dark:text-amber-400' : 'text-destructive' },
                     { label: t('Min. threshold'), value: formatQuantity(part.min_stock_threshold, part.unit), className: '' },
                     { label: t('Unit price'), value: part.unit_price != null ? formatUnitPrice(part.unit_price) : '—', className: '' },
-                    { label: t('Stock value'), value: part.unit_price != null ? (part.unit_price * part.total_quantity).toFixed(2) : '—', className: '' },
+                    { label: t('Stock value'), value: part.unit_price != null ? formatMoney(part.unit_price * part.total_quantity) : '—', className: '' },
                   ].map((stat) => (
                     <div key={stat.label} className="rounded-lg bg-muted p-3">
                       <div className="text-xs text-muted-foreground">{stat.label}</div>

@@ -141,7 +141,7 @@ export default function AlertsIndex({ alerts, orders }: AlertsPageProps) {
           <tr style="border-bottom:1px solid #eee;">
             <td style="padding:4px 8px;font-family:monospace;">${it.reference}</td>
             <td style="padding:4px 8px;">${it.name}</td>
-            <td style="padding:4px 8px;text-align:right;">+${it.reorder_quantity}</td>
+            <td style="padding:4px 8px;text-align:right;">+${formatQuantity(it.reorder_quantity)}</td>
             <td style="padding:4px 8px;text-align:right;">${formatMoney(it.unit_price)}</td>
             <td style="padding:4px 8px;text-align:right;">${formatMoney(it.reorder_quantity * it.unit_price)}</td>
           </tr>`)}</tbody>
@@ -261,7 +261,7 @@ export default function AlertsIndex({ alerts, orders }: AlertsPageProps) {
                 </div>
                 <div className="shrink-0 text-right">
                   <div className="text-xs text-muted-foreground">{t('Suggested reorder')}</div>
-                  <div className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">+{alert.reorder_quantity}</div>
+                  <div className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">+{formatQuantity(alert.reorder_quantity)}</div>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => setDetailPartId(alert.id)}>
                   {t('View')}
@@ -356,7 +356,7 @@ export default function AlertsIndex({ alerts, orders }: AlertsPageProps) {
                           <div className="font-mono font-semibold">{item.reference}</div>
                           <div className="max-w-[200px] truncate text-muted-foreground">{item.name}</div>
                         </td>
-                        <td className="px-2 py-2 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">+{item.reorder_quantity}</td>
+                        <td className="px-2 py-2 text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400">+{formatQuantity(item.reorder_quantity)}</td>
                         <td className="px-2 py-2 text-right font-mono text-muted-foreground">{formatMoney(item.unit_price)}</td>
                         <td className="px-3.5 py-2 text-right font-mono">{formatMoney(item.reorder_quantity * item.unit_price)}</td>
                       </tr>
