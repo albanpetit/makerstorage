@@ -116,6 +116,7 @@ class PartMerge
         OrderLineAllocation.where(order_line_id: [ kept.id, line.id ]).delete_all
       end
       kept.update_columns(quantity: kept.quantity + line.quantity, unit_price: kept.unit_price || line.unit_price,
+                          received_quantity: Quantity.sum(kept.received_quantity, line.received_quantity),
                           updated_at: Time.current)
       OrderLineAllocation.where(order_line_id: line.id).delete_all
       line.delete

@@ -212,14 +212,19 @@ class ScansController < ApplicationController
     }
   end
 
-  # Open orders for the part: receiving the bag here doesn't close them, and
-  # receiving the order afterwards would count the bag a second time.
+  # Open orders for the part: the scanner offers to receive the bag on the
+  # order's line (a partial receipt, Order#receive_line!), since a plain bag
+  # receipt doesn't touch the order and receiving it later would count the bag
+  # a second time.
   def open_orders_for(part)
     OrderLine.joins(:order)
       .where(orders: { organization_id: current_organization.id, status: Order::OPEN_STATUSES }, part_id: part.id)
       .includes(:order)
       .order(:id)
-      .map { |line| { id: line.order.id, reference: line.order.reference, quantity: line.quantity } }
+      .map do |line|
+        { id: line.order.id, reference: line.order.reference, quantity: line.quantity,
+          line_id: line.id, remaining: Quantity.normalize(line.remaining_quantity) }
+      end
   end
 
   def serialize_part(part)

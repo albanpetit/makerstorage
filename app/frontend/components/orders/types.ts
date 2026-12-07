@@ -13,6 +13,9 @@ export interface Allocation {
 export interface OrderLine {
   id: number
   quantity: number
+  // Partial deliveries already in stock, and what's still to come.
+  received_quantity: number
+  remaining_quantity: number
   unit_price: number | null
   subtotal: number | null
   allocated_quantity: number

@@ -98,6 +98,28 @@ class OrderLinesController < ApplicationController
     redirect_to order_path(@order), alert: e.record.errors.full_messages.to_sentence.presence || fallback
   end
 
+  # A partial delivery: +quantity+ of the line comes into stock now
+  # (Order#receive_line!), into the line's split / the part's first zone, or
+  # the zone picked. From the order page, or the scanner on a supplier bag
+  # (return_to=scan).
+  def receive
+    line = @order.order_lines.find(params[:id])
+    location = params[:storage_location_id].presence && current_organization.storage_locations.find(params[:storage_location_id])
+    quantity = Quantity.parse(params[:quantity])
+    @order.receive_line!(line, quantity, user: current_user, location: location)
+
+    notice = t("flash.order_lines.line_received", quantity: Quantity.format(quantity, line.part.unit), reference: line.part.reference, order: @order.reference.presence || "##{@order.id}")
+    if params[:return_to] == "scan"
+      redirect_to scan_path, notice: notice
+    else
+      redirect_to order_path(@order), notice: notice
+    end
+  rescue Order::ReceiptError => e
+    redirect_back_or_to order_path(@order), alert: e.message
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_back_or_to order_path(@order), alert: e.record.errors.full_messages.to_sentence
+  end
+
   private
 
   # The order's line for +part+ with +quantity+ more on it: an existing line is

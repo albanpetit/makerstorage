@@ -6,6 +6,7 @@ en:
       messages:
         already_counted: 'is already being counted in %{stocktake}: complete or discard it first'
         another_part: must be another part
+        below_received: "cant be less than what was already received (%{received})"
         assembly_loop: can't use this project, or a project that uses it
         assembly_too_deep: would nest sub-assemblies more than %{count} levels deep
         attachment_size: must be smaller than %{size}
@@ -170,6 +171,10 @@ en:
       into_itself: An organization can't be merged into itself.
       personal: A personal organization can't be merged into another one.
       source_not_deleted: '%{name} could not be deleted once its data was moved.'
+    orders:
+      not_open: This order is no longer open.
+      receipt_no_location: "%{reference} has no storage zone yet: pick one, or split the line first."
+      receipt_quantity: "Enter a quantity up to what's left to receive (%{remaining})."
     part_import:
       file_missing: The file was lost before it could be read (the server restarted). Import it again.
       no_longer_allowed: You can no longer change parts in this organization, so the import didn't run.
@@ -283,6 +288,7 @@ en:
       too_many_demos: Too many demos opened. Please try again later.
       unknown_template: Unknown template.
     order_lines:
+      line_received: "Received %{quantity} × %{reference} on %{order}."
       a_chosen_storage_zone_doesn_t: A chosen storage zone doesn't belong to this organization.
       added_to_the_order: Added %{reference} to the order.
       choose_a_category_for_the_new: Choose a category for the new component.

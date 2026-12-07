@@ -6,6 +6,7 @@ fr:
       messages:
         already_counted: 'est déjà en cours de comptage dans %{stocktake} : terminez-le ou abandonnez-le d’abord'
         another_part: doit être un autre composant
+        below_received: "ne peut pas être inférieure à ce qui a déjà été reçu (%{received})"
         assembly_loop: ne peut pas être ce projet ni un projet qui l’utilise
         assembly_too_deep: imbriquerait les sous-ensembles sur plus de %{count} niveaux
         attachment_size: doit faire moins de %{size}
@@ -237,6 +238,10 @@ fr:
       into_itself: Une organisation ne peut pas être fusionnée avec elle-même.
       personal: Une organisation personnelle ne peut pas être fusionnée dans une autre.
       source_not_deleted: '%{name} n''a pas pu être supprimée une fois ses données déplacées.'
+    orders:
+      not_open: Cette commande n'est plus ouverte.
+      receipt_no_location: "%{reference} n'a encore aucune zone de stockage : choisissez-en une, ou répartissez d'abord la ligne."
+      receipt_quantity: "Saisissez une quantité jusqu'à ce qui reste à recevoir (%{remaining})."
     part_import:
       file_missing: Le fichier a été perdu avant d’être lu (le serveur a redémarré). Importez-le à nouveau.
       no_longer_allowed: 'Vous ne pouvez plus modifier les composants de cette organisation : l’import n’a pas été lancé.'
@@ -350,6 +355,7 @@ fr:
       too_many_demos: Trop de démos ouvertes. Réessayez plus tard.
       unknown_template: Modèle inconnu.
     order_lines:
+      line_received: "%{quantity} × %{reference} reçu(s) sur %{order}."
       a_chosen_storage_zone_doesn_t: Une zone de stockage choisie n'appartient pas à cette organisation.
       added_to_the_order: '%{reference} ajouté à la commande.'
       choose_a_category_for_the_new: Choisissez une catégorie pour le nouveau composant.

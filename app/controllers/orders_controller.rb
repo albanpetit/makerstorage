@@ -453,6 +453,8 @@ class OrdersController < ApplicationController
     {
       id: line.id,
       quantity: line.quantity,
+      received_quantity: line.received_quantity,
+      remaining_quantity: Quantity.normalize(line.remaining_quantity),
       unit_price: line.unit_price&.to_f,
       subtotal: line.subtotal&.to_f,
       allocated_quantity: line.allocated_quantity,

@@ -50,7 +50,8 @@ export interface SupplierLabelResult {
   part: ScannedPart | null
   // The same bag was already received (same part, order and quantity).
   previous_receipt: { created_at: string; quantity: number; location_name: string } | null
-  open_orders: Array<{ id: number; reference: string | null; quantity: number }>
+  // line_id / remaining: the order line the bag can be received on (online only).
+  open_orders: Array<{ id: number; reference: string | null; quantity: number; line_id?: number; remaining?: number }>
 }
 
 /** One of the parts a code or a typed search names (ScansController#part_matches). */

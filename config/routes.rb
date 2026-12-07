@@ -165,6 +165,7 @@ Rails.application.routes.draw do
 
     resources :order_lines, only: %i[create update destroy] do
       post :catalog, on: :collection
+      post :receive, on: :member
     end
   end
 

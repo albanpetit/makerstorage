@@ -125,12 +125,14 @@ class Order < ApplicationRecord
     @advancing = false
   end
 
-  # Credits each line's received quantity into stock as "in" movements. A line
-  # with configured allocations is split across its target zones (one movement
-  # per zone); any quantity the split doesn't cover — all of it when there is no
-  # split — falls back to the part's first location (Part#fallback_storage_location). Lines needing that fallback
-  # but with no location can't be recorded, so their references are collected
-  # and returned rather than silently dropped.
+  # Credits what each line still has to receive into stock as "in"
+  # movements: the split's zones (one movement per zone), then the part's
+  # first location (Part#fallback_storage_location) for whatever the split
+  # doesn't cover, all of it when there's no split. What partial receipts
+  # (#receive_line!) already brought in is left out, so nothing is counted
+  # twice. Lines needing the fallback but with no location can't be recorded,
+  # so their references are collected and returned rather than silently
+  # dropped.
   #
   # Lines are loaded here with what each needs (rather than relying on a
   # caller's preload): #advance!'s row lock reloads the order, which drops any
@@ -139,24 +141,43 @@ class Order < ApplicationRecord
     skipped = []
 
     order_lines.includes(part: { part_storages: :storage_location }, allocations: :storage_location).each do |line|
-      allocations = line.allocations.to_a
-      allocations.each { |allocation| credit_stock(line.part, allocation.storage_location, allocation.quantity, user) }
+      remaining = line.remaining_quantity
+      next unless remaining.positive?
 
-      # Whatever the split doesn't cover (all of it when there's no split) goes
-      # to the fallback location, so a short split can never lose stock.
-      remainder = Quantity.sum(line.quantity, -Quantity.sum(allocations.map(&:quantity)))
-      next unless remainder.positive?
-
-      location = line.part.fallback_storage_location
-      unless location
-        skipped << line.part.reference
-        next
-      end
-
-      credit_stock(line.part, location, remainder, user)
+      portions = line.receipt_portions(line.received_quantity, remaining)
+      skipped << line.part.reference if portions.any? { |location, _| location.nil? }
+      portions.each { |location, quantity| credit_stock(line.part, location, quantity, user) if location }
+      line.update_column(:received_quantity, line.quantity) if portions.all? { |location, _| location }
     end
 
     skipped
+  end
+
+  # A partial delivery: +quantity+ of +line+ comes into stock now (into the
+  # line's split zones in order, else the part's first location, or +location+
+  # when given), the order stays open for the rest. When every line has
+  # arrived, the order steps on to "received" (crediting nothing more).
+  # Raises ReceiptError when the order isn't open, the quantity is more than
+  # what's left, or the part has nowhere to go.
+  class ReceiptError < StandardError; end
+
+  def receive_line!(line, quantity, user:, location: nil)
+    with_lock do
+      raise ReceiptError, I18n.t("errors.orders.not_open") unless status.in?(OPEN_STATUSES)
+
+      line = order_lines.includes(:part, allocations: :storage_location).find(line.id)
+      quantity = Quantity.normalize(quantity.to_d) if quantity
+      raise ReceiptError, I18n.t("errors.orders.receipt_quantity", remaining: Quantity.format(line.remaining_quantity, line.part.unit)) if quantity.nil? || !quantity.positive? || quantity > line.remaining_quantity
+
+      portions = location ? [ [ location, quantity ] ] : line.receipt_portions(line.received_quantity, quantity)
+      raise ReceiptError, I18n.t("errors.orders.receipt_no_location", reference: line.part.reference) if portions.any? { |zone, _| zone.nil? }
+
+      portions.each { |zone, amount| credit_stock(line.part, zone, amount, user) }
+      line.update_column(:received_quantity, Quantity.sum(line.received_quantity, quantity))
+
+      advance!(user: user) while order_lines.reload.all? { |each_line| !each_line.remaining_quantity.positive? } && status.in?(OPEN_STATUSES)
+    end
+    line
   end
 
   # "Fill from bags" on the order page: each line with no split yet gets one

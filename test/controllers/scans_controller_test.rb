@@ -528,7 +528,8 @@ class ScansControllerTest < ActionDispatch::IntegrationTest
     result = inertia_props["result"]
     assert_equal 25, result["previous_receipt"]["quantity"]
     assert_equal "Drawer A1", result["previous_receipt"]["location_name"]
-    assert_equal [ { "id" => order.id, "reference" => "PO-1", "quantity" => 25 } ], result["open_orders"]
+    line = order.order_lines.sole
+    assert_equal [ { "id" => order.id, "reference" => "PO-1", "quantity" => 25, "line_id" => line.id, "remaining" => 25 } ], result["open_orders"]
 
     get scan_path, params: { code: digikey_label(order: "99999") }
     assert_nil inertia_props["result"]["previous_receipt"]

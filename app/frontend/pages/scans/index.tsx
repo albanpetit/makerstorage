@@ -771,11 +771,34 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                                   ({order.quantity.toLocaleString(intlLocale())})
                                 </span>
                               ))}
-                              . {t('Receiving the bag here doesn\'t close the order: receive the order instead, or cancel its line, so the stock isn\'t counted twice.')}
+                              . {onDevice || !canWrite
+                                ? t('Receiving the bag here doesn\'t close the order: receive the order instead, or cancel its line, so the stock isn\'t counted twice.')
+                                : t('Receive the bag on its order so it\'s counted once and the order knows what arrived.')}
                             </span>
                           </AlertDescription>
                         </Alert>
                       )}
+                      {canWrite && !onDevice && selectedLocation && labelResult.open_orders
+                        .filter((order) => order.line_id && (order.remaining ?? 0) > 0)
+                        .map((order) => (
+                          <Button
+                            key={`receive-${order.line_id}`}
+                            className="mt-2 w-full"
+                            disabled={!canReceive || submitting || receiveCount > (order.remaining ?? 0)}
+                            onClick={() => router.post(`/orders/${order.id}/order_lines/${order.line_id}/receive`, {
+                              quantity: receiveCount,
+                              storage_location_id: selectedLocation.id,
+                              return_to: 'scan',
+                            }, {
+                              preserveScroll: true,
+                              onStart: () => setSubmitting(true),
+                              onFinish: () => setSubmitting(false),
+                            })}
+                          >
+                            <PackageCheck className="size-4" />
+                            {t('Receive {quantity} on order {reference}', { quantity: receiveCount.toLocaleString(intlLocale()), reference: order.reference || `#${order.id}` })}
+                          </Button>
+                        ))}
 
                       {canWrite && (labelResult.part.locations.length === 0 ? (
                         <div className="mt-4 rounded-xl bg-muted p-4 text-center text-sm text-muted-foreground">

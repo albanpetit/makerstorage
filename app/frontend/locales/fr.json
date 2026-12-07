@@ -2082,5 +2082,13 @@
   "Store an existing part here…": "Ranger un composant existant ici…",
   "Store": "Ranger",
   "Fetch from supplier": "Récupérer chez le fournisseur",
-  "Could not reach the supplier catalogs.": "Impossible de joindre les catalogues fournisseurs."
+  "Could not reach the supplier catalogs.": "Impossible de joindre les catalogues fournisseurs.",
+  "{received} received, {remaining} to come": "{received} reçu(s), {remaining} à venir",
+  "All received": "Tout est reçu",
+  "Receive part of this line": "Recevoir une partie de cette ligne",
+  "Receive {reference}": "Recevoir {reference}",
+  "What arrived goes into stock now, into the zones set for this line (else where the part already is). The order stays open for the rest.": "Ce qui est arrivé entre en stock maintenant, dans les zones prévues pour cette ligne (sinon là où est déjà le composant). La commande reste ouverte pour le reste.",
+  "Quantity received (up to {remaining})": "Quantité reçue (jusqu’à {remaining})",
+  "Receive the bag on its order so it's counted once and the order knows what arrived.": "Réceptionnez le sachet sur sa commande : il est compté une seule fois et la commande sait ce qui est arrivé.",
+  "Receive {quantity} on order {reference}": "Réceptionner {quantity} sur la commande {reference}"
 }

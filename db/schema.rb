@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_21_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_07_160000) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -195,6 +195,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_21_170000) do
     t.decimal "quantity", precision: 15, scale: 3, null: false
     t.decimal "unit_price", precision: 12, scale: 4
     t.datetime "updated_at", null: false
+    t.decimal "received_quantity", precision: 15, scale: 3, default: "0.0", null: false
     t.index ["order_id"], name: "index_order_lines_on_order_id"
     t.index ["part_id"], name: "index_order_lines_on_part_id"
   end
