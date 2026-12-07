@@ -65,10 +65,17 @@ class SupplierCatalog::MouserHttpTest < ActiveSupport::TestCase
   end
 
   test "order API failures read as the user can act on them" do
-    { [ 401, "" ] => /Order API returned 401/, [ 200, "nope" ] => /unreadable/, [ Errno::ECONNRESET.new, nil ] => /Could not reach Mouser Order API/ }.each do |response, message|
-      with_fake_http(response) do
+    # A refused or unreadable answer is retried as a sales order number, then
+    # the first error is shown; an unreachable API stops at the first try.
+    {
+      [ [ 401, "" ], [ 401, "" ] ] => /Order API returned 401/,
+      [ [ 200, "nope" ], [ 200, "nope" ] ] => /unreadable/,
+      [ [ Errno::ECONNRESET.new, nil ] ] => /Could not reach Mouser Order API/
+    }.each do |responses, message|
+      with_fake_http(*responses) do |requests|
         error = assert_raises(SupplierCatalog::LookupError) { provider.import_order("1") }
         assert_match message, error.message
+        assert_equal responses.size, requests.size
       end
     end
   end
