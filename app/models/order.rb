@@ -183,17 +183,30 @@ class Order < ApplicationRecord
   # "Fill from bags" on the order page: each line with no split yet gets one
   # full-quantity allocation at the bag its part already lives in
   # (#stocked_bag_for). Lines already split by hand are kept as they are.
-  # Returns { assigned:, kept:, without_bag: } line counts.
-  def allocate_lines_to_bags!
-    counts = { assigned: 0, kept: 0, without_bag: 0 }
+  #
+  # With +new_bags_in+ (a coded box, "New bags" on the order page), a line
+  # whose part has no bag yet gets a new bag at the end of that box instead:
+  # the part takes it (box & bag numbering: its IPN becomes the bag's code,
+  # Part#claim_bag) and the line is stored there. All or nothing.
+  #
+  # Returns { assigned:, created:, kept:, without_bag: } line counts.
+  def allocate_lines_to_bags!(new_bags_in: nil)
+    raise ArgumentError, "new bags go in a box" if new_bags_in && !new_bags_in.box?
+
+    counts = { assigned: 0, created: 0, kept: 0, without_bag: 0 }
 
     transaction do
-      order_lines.includes(:allocations, part: [ :bag, { part_storages: { storage_location: :bag_occupant } } ]).each do |line|
+      bag_plan_lines.each do |line, bag|
         if line.allocations.any?
           counts[:kept] += 1
-        elsif (bag = stocked_bag_for(line.part))
+        elsif bag
           line.allocations.create!(storage_location: bag, quantity: line.quantity)
           counts[:assigned] += 1
+        elsif new_bags_in
+          new_bag = new_bags_in.add_bags!(1).first
+          line.part.update!(bag: new_bag)
+          line.allocations.create!(storage_location: new_bag, quantity: line.quantity)
+          counts[:created] += 1
         else
           counts[:without_bag] += 1
         end
@@ -203,11 +216,27 @@ class Order < ApplicationRecord
     counts
   end
 
+  # What #allocate_lines_to_bags! would do, for the "New bags" dialog:
+  # { existing:, new:, kept: } line counts.
+  def bag_plan
+    plan = { existing: 0, new: 0, kept: 0 }
+    bag_plan_lines.each do |line, bag|
+      plan[line.allocations.any? ? :kept : (bag ? :existing : :new)] += 1
+    end
+    plan
+  end
+
   def activity_label
     reference.presence || "##{id}"
   end
 
   private
+
+  # Each line (in order) with the bag its part's units belong in, or nil.
+  def bag_plan_lines
+    order_lines.order(:id).includes(:allocations, part: [ :bag, { part_storages: { storage_location: :bag_occupant } } ])
+      .map { |line| [ line, stocked_bag_for(line.part) ] }
+  end
 
   # The bag a part's received units belong in: its own bag (box & bag
   # numbering), else the bag where it has the most stock. Bags another part

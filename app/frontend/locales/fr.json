@@ -23,7 +23,9 @@
     "one": ", chez {count} fournisseur.",
     "other": ", réparties entre {count} fournisseurs."
   },
+  "1 new bag: {first}": "1 nouveau sachet : {first}",
   "1 pack ({quantity})": "1 conditionnement ({quantity})",
+  "A bag for every line": "Un sachet pour chaque ligne",
   "A bag goes inside a box with a code, and is numbered after the box’s last bag (A-1, A-2…).": "Un sachet se range dans une boîte qui a un code, et prend le numéro suivant le dernier sachet de la boîte (A-1, A-2…).",
   "A datasheet can take up to a minute to read.": "La lecture d’une datasheet peut prendre jusqu’à une minute.",
   "A key is configured: “Fill in with AI” shows in the add-part dialog. Enter a new key below to replace it.": "Une clé est configurée : « Remplir avec l’IA » apparaît dans la fenêtre d’ajout de composant. Saisissez une nouvelle clé ci-dessous pour la remplacer.",
@@ -35,6 +37,10 @@
   "A suggested threshold holds {days} days of use, or the supplier lead time plus a week when longer, so an alert leaves time to reorder. Builds, scanner and manual stock-outs count as use; zone moves and loans don’t. Change the period and the days covered in Settings → Inventory.": "Un seuil suggéré couvre {days} jours d’utilisation, ou le délai du fournisseur plus une semaine s’il est plus long, pour qu’une alerte laisse le temps de recommander. Les fabrications, le scanner et les sorties manuelles comptent comme utilisation, pas les déplacements entre zones ni les prêts. La période et les jours couverts se règlent dans Réglages → Inventaire.",
   "A token is configured. Enter a new token below to replace it.": "Un jeton est configuré. Saisissez-en un nouveau ci-dessous pour le remplacer.",
   "A4 sheet · 24 labels (70 × 37 mm)": "Planche A4 · 24 étiquettes (70 × 37 mm)",
+  "Add {count} bags": {
+    "one": "Ajouter {count} sachet",
+    "other": "Ajouter {count} sachets"
+  },
   "Adding the bag…": "Ajout du sachet…",
   "Alternatives": "Alternatives",
   "API key": "Clé API",
@@ -193,6 +199,7 @@
   "Both": "Les deux",
   "Box": "Boîte",
   "Box & bag": "Boîte et sachet",
+  "Box for the new bags": "Boîte des nouveaux sachets",
   "Branch, tag or commit": "Branche, tag ou commit",
   "Brother QL and Zebra printers on your network can print directly: add them in Settings → Label printers.": "Les imprimantes Brother QL et Zebra de votre réseau peuvent imprimer directement : ajoutez-les dans Réglages → Imprimantes d’étiquettes.",
   "Browse your stocked parts in KiCad's symbol chooser and place them with their footprint, MPN, IPN and supplier already filled in. Needs KiCad 8 or later.": "Parcourez vos composants en stock dans le sélecteur de symboles de KiCad et placez-les avec leur empreinte, MPN, IPN et fournisseur déjà renseignés. Nécessite KiCad 8 ou plus récent.",
@@ -206,6 +213,7 @@
   "By category": "Par catégorie",
   "By hand, from a supplier lookup or a CSV import.": "À la main, depuis une recherche fournisseur ou un import CSV.",
   "By zone": "Par zone",
+  "Choose a box": "Choisir une boîte",
   "Could not add the bag.": "Impossible d’ajouter le sachet.",
   "CSV file — columns are detected automatically (French and English headers both work).": "Fichier CSV — les colonnes sont détectées automatiquement (en-têtes en français ou en anglais).",
   "Cabinet": "Armoire",
@@ -473,6 +481,7 @@
   "Each bag is numbered after the last one in the box; its code becomes the reference of the part stored in it.": "Chaque sachet est numéroté après le dernier de la boîte ; son code devient la référence du composant qu’il contient.",
   "Each box is a storage zone of type Box with a code (A, B, C…); add numbered bags to it from Storage zones. A bag is free when no part holds it, or once its part has been emptied out of it.": "Chaque boîte est une zone de stockage de type Boîte avec un code (A, B, C…) ; ajoutez-y des sachets numérotés depuis Zones de stockage. Un sachet est libre quand aucun composant ne l’occupe, ou une fois son composant vidé.",
   "Each category keeps its own counter, incrementing by +1 per component.": "Chaque catégorie a son propre compteur, incrémenté de 1 par composant.",
+  "Each component without a bag gets a new one in this box, and its code becomes the component’s IPN. Components that already have a bag keep it.": "Chaque composant sans sachet en reçoit un nouveau dans cette boîte, et son code devient l’IPN du composant. Les composants qui ont déjà un sachet le gardent.",
   "Each label carries a QR code that opens the scanner on this record.": "Chaque étiquette porte un QR code qui ouvre le scanner sur cet élément.",
   "Each member can also turn the digest off for themselves from their profile.": "Chaque membre peut aussi désactiver le récapitulatif pour lui-même depuis son profil.",
   "Each part at its unit price (its preferred supplier’s).": "Chaque composant à son prix unitaire (celui de son fournisseur préféré).",
@@ -847,6 +856,7 @@
   "Never": "Jamais",
   "New": "Nouveaux",
   "New bag {code}": "Nouveau sachet {code}",
+  "New bags…": "Nouveaux sachets…",
   "New Movement": "Nouveau mouvement",
   "New Password": "Nouveau mot de passe",
   "New Zone": "Nouvelle zone",
@@ -870,6 +880,7 @@
   "New tag": "Nouveau tag",
   "New zone…": "Nouvelle zone…",
   "Next": "Suivant",
+  "next bag {code}": "prochain sachet {code}",
   "Next free bag": "Prochain sachet libre",
   "Next reference generated": "Prochaine référence générée",
   "Next sequence number": "Prochain numéro de séquence",
@@ -915,6 +926,7 @@
   "No movements in the last 30 days": "Aucun mouvement ces 30 derniers jours",
   "No movements recorded for this part yet.": "Aucun mouvement enregistré pour ce composant.",
   "No movements yet": "Aucun mouvement",
+  "No new bag needed.": "Aucun nouveau sachet nécessaire.",
   "No offline data on this device yet: open the scanner once while the server can be reached.": "Pas encore de données hors ligne sur cet appareil : ouvrez le scanner une fois avec le serveur joignable.",
   "No open orders.": "Aucune commande ouverte.",
   "No orders yet": "Aucune commande",
@@ -1443,6 +1455,7 @@
   "Storage notes": "Notes de rangement",
   "Storage on receipt": "Rangement à la réception",
   "Storage zone": "Zone de stockage",
+  "Store in bags": "Ranger dans les sachets",
   "Sub-zones": "Sous-zones",
   "Subtotal": "Sous-total",
   "Suggested": "Suggéré",
@@ -1794,6 +1807,14 @@
     "one": "{count} ligne",
     "other": "{count} lignes"
   },
+  "{count} lines already split are kept.": {
+    "one": "{count} ligne déjà répartie est conservée.",
+    "other": "{count} lignes déjà réparties sont conservées."
+  },
+  "{count} lines go to their component’s bag.": {
+    "one": "{count} ligne va dans le sachet de son composant.",
+    "other": "{count} lignes vont dans le sachet de leur composant."
+  },
   "{count} lines need resolving before this project is buildable.": {
     "one": "{count} ligne à résoudre avant de pouvoir assembler ce projet.",
     "other": "{count} lignes à résoudre avant de pouvoir assembler ce projet."
@@ -1819,6 +1840,7 @@
     "one": "{count} mouvement ces 30 derniers jours : {in} entrées, {out} sorties, {adjustments} ajustements",
     "other": "{count} mouvements ces 30 derniers jours : {in} entrées, {out} sorties, {adjustments} ajustements"
   },
+  "{count} new bags: {first} to {last}": "{count} nouveaux sachets : {first} à {last}",
   "{count} of them lose their reference.": {
     "one": "{count} d’entre eux perd sa référence.",
     "other": "{count} d’entre eux perdent leur référence."

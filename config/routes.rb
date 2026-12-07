@@ -159,6 +159,7 @@ Rails.application.routes.draw do
       post :push_to_cart
       post :assign_storage
       post :assign_bags
+      post :assign_new_bags
     end
     collection do
       post :import_supplier_order

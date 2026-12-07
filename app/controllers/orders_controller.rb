@@ -4,8 +4,8 @@ class OrdersController < ApplicationController
   include Auth
 
   before_action :verify_organization_access
-  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order import_lcsc_order assign_storage assign_bags]
-  before_action :set_order, only: %i[show update destroy advance import_project push_to_cart assign_storage assign_bags]
+  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order import_lcsc_order assign_storage assign_bags assign_new_bags]
+  before_action :set_order, only: %i[show update destroy advance import_project push_to_cart assign_storage assign_bags assign_new_bags]
 
   def index
     orders = current_organization.orders
@@ -44,7 +44,9 @@ class OrdersController < ApplicationController
       # Storage zones (flat, with parent_id) for the tree picker used to target
       # where received components land. In box & bag mode, coded boxes carry
       # the code of their next bag so the picker can offer a new one.
-      storage_locations: serialize_storage_locations_with_next_bags
+      storage_locations: serialize_storage_locations_with_next_bags,
+      # Box & bag numbering: how "New bags" would treat the lines.
+      bag_plan: (@order.bag_plan if current_organization.ipn_generation_mode == "box_bag" && @order.editable?)
     }
   end
 
@@ -215,6 +217,37 @@ class OrdersController < ApplicationController
     notice = [ t("flash.orders.bags_assigned", count: counts[:assigned]) ]
     notice << t("flash.orders.bags_kept", count: counts[:kept]) if counts[:kept].positive?
     notice << t("flash.orders.bags_missing", count: counts[:without_bag]) if counts[:without_bag].positive?
+    redirect_to order_path(@order), notice: notice.join(" ")
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to order_path(@order), alert: e.record.errors.full_messages.to_sentence
+  end
+
+  # "New bags" (box & bag numbering): like #assign_bags, and every line whose
+  # part has no bag yet gets a new bag in the chosen box, which the part takes.
+  def assign_new_bags
+    unless @order.editable?
+      redirect_to order_path(@order), alert: t("flash.orders.this_order_is_and_can_no", status: t("order_statuses.#{@order.status}"))
+      return
+    end
+    unless current_organization.ipn_generation_mode == "box_bag"
+      redirect_to order_path(@order), alert: t("flash.orders.new_bags_need_box_bag_mode")
+      return
+    end
+
+    box = current_organization.storage_locations.of_type("box").where.not(code: [ nil, "" ]).find_by(id: params[:box_id])
+    unless box
+      redirect_to order_path(@order), alert: t("flash.orders.choose_a_box_for_new_bags")
+      return
+    end
+
+    counts = ActivityEvent.without_recording { @order.allocate_lines_to_bags!(new_bags_in: box) }
+    if counts[:created].positive?
+      ActivityEvent.record!(current_organization, "update", @order, details: { "new_bags" => counts[:created], "box" => box.name })
+    end
+
+    notice = [ t("flash.orders.new_bags_created", count: counts[:created], box: box.name) ]
+    notice << t("flash.orders.bags_assigned", count: counts[:assigned]) if counts[:assigned].positive?
+    notice << t("flash.orders.bags_kept", count: counts[:kept]) if counts[:kept].positive?
     redirect_to order_path(@order), notice: notice.join(" ")
   rescue ActiveRecord::RecordInvalid => e
     redirect_to order_path(@order), alert: e.record.errors.full_messages.to_sentence

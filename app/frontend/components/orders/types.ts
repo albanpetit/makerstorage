@@ -71,4 +71,14 @@ export interface OrderShowProps {
   projects: ProjectOption[]
   mouser_cart_enabled: boolean
   storage_locations: StorageLocationOption[]
+  /** Box & bag numbering, editable orders: how "New bags" treats the lines. */
+  bag_plan: BagPlan | null
+}
+
+// Order#bag_plan: lines that go to their part's bag, get a new one, or keep
+// their hand-made split.
+export interface BagPlan {
+  existing: number
+  new: number
+  kept: number
 }

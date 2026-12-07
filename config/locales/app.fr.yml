@@ -421,6 +421,12 @@ fr:
       bags_missing:
         one: "%{count} ligne n’a pas de composant en sachet."
         other: "%{count} lignes n’ont pas de composant en sachet."
+      new_bags_created:
+        zero: Aucun nouveau sachet n’était nécessaire.
+        one: "%{count} nouveau sachet ajouté à %{box} pour un composant qui n’en avait pas."
+        other: "%{count} nouveaux sachets ajoutés à %{box} pour des composants qui n’en avaient pas."
+      new_bags_need_box_bag_mode: Les nouveaux sachets demandent la numérotation IPN « Boîte et sachet » (Réglages).
+      choose_a_box_for_new_bags: Choisissez une boîte avec un code pour les nouveaux sachets.
       supplier_order_imported:
         one: Commande %{supplier} %{reference} importée avec %{count} ligne.
         other: Commande %{supplier} %{reference} importée avec %{count} lignes.
