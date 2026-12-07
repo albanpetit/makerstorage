@@ -175,6 +175,105 @@ class SupplierCatalog::MouserTest < ActiveSupport::TestCase
     assert_equal "0.05", line.unit_price
   end
 
+  # Records each (path, query) the order API is called with and answers from
+  # +responses+ keyed by path (a Hash payload, or an exception to raise).
+  def routed_order_provider(responses, calls)
+    provider = SupplierCatalog::Mouser.new(api_key: "search-key", order_api_key: "order-key")
+    provider.define_singleton_method(:order_request) do |_method, path, query: {}, body: nil|
+      calls << [ path, query ]
+      answer = responses.fetch(path)
+      answer.is_a?(Exception) ? raise(answer) : answer
+    end
+    provider
+  end
+
+  ORDER_DETAIL = {
+    "WebOrderId" => 41267470,
+    "SalesOrderId" => "24123456",
+    "OrderStatusName" => "Shipped",
+    "OrderDate" => "2026-11-20T00:00:00",
+    "CurrencyCode" => "EUR",
+    "SummaryDetail" => { "MerchandiseTotal" => "12,50 €", "OrderTotal" => "20,00 €" },
+    "OrderLines" => [
+      {
+        "Quantity" => 100, "UnitPrice" => 0.05, "ExtPrice" => 5.0,
+        "ProductInfo" => {
+          "MouserPartNumber" => "603-RC0805FR-0710KL", "ManufacturerName" => "YAGEO",
+          "ManufacturerPartNumber" => "RC0805FR-0710KL", "PartDescription" => "Thick Film Resistors 10K"
+        }
+      }
+    ]
+  }.freeze
+
+  test "import_order reads Mouser's OrderDetail shape from the web order number endpoint" do
+    calls = []
+    result = routed_order_provider({ "orderhistory/webOrderNumber" => ORDER_DETAIL }, calls).import_order(" 41267470 ")
+
+    assert_equal [ [ "orderhistory/webOrderNumber", { webOrderNumber: "41267470" } ] ], calls
+    assert_equal "41267470", result.order_number
+    assert_equal "Shipped", result.status
+    assert_equal "12.5", result.total
+    line = result.lines.first
+    assert_equal "RC0805FR-0710KL", line.mpn
+    assert_equal "YAGEO", line.manufacturer
+    assert_equal "603-RC0805FR-0710KL", line.supplier_sku
+    assert_equal "Thick Film Resistors 10K", line.description
+    assert_equal 100, line.quantity
+    assert_equal "0.05", line.unit_price
+  end
+
+  test "import_order falls back to the sales order number when the web lookup finds nothing" do
+    calls = []
+    responses = {
+      "orderhistory/webOrderNumber" => { "OrderLines" => [] },
+      "orderhistory/salesOrderNumber" => ORDER_DETAIL
+    }
+    result = routed_order_provider(responses, calls).import_order("24123456")
+
+    assert_equal [ "orderhistory/webOrderNumber", "orderhistory/salesOrderNumber" ], calls.map(&:first)
+    assert_equal({ salesOrderNumber: "24123456" }, calls.last.last)
+    assert_equal 1, result.lines.size
+  end
+
+  test "import_order falls back to the sales order number when the web lookup errors" do
+    responses = {
+      "orderhistory/webOrderNumber" => SupplierCatalog::LookupError.new("Mouser Order API returned 400"),
+      "orderhistory/salesOrderNumber" => ORDER_DETAIL
+    }
+    assert_equal 1, routed_order_provider(responses, []).import_order("24123456").lines.size
+  end
+
+  test "import_order returns an empty result when neither lookup finds the order" do
+    responses = {
+      "orderhistory/webOrderNumber" => { "OrderLines" => [] },
+      "orderhistory/salesOrderNumber" => SupplierCatalog::LookupError.new("Mouser Order API returned 400")
+    }
+    assert_empty routed_order_provider(responses, []).import_order("1").lines
+  end
+
+  test "import_order raises the first error when both lookups fail" do
+    responses = {
+      "orderhistory/webOrderNumber" => SupplierCatalog::LookupError.new("first"),
+      "orderhistory/salesOrderNumber" => SupplierCatalog::LookupError.new("second")
+    }
+    error = assert_raises(SupplierCatalog::LookupError) { routed_order_provider(responses, []).import_order("1") }
+    assert_equal "first", error.message
+  end
+
+  test "import_order does not retry when the order API is unreachable" do
+    calls = []
+    responses = { "orderhistory/webOrderNumber" => SupplierCatalog::Mouser::UnreachableError.new("down") }
+    assert_raises(SupplierCatalog::Mouser::UnreachableError) { routed_order_provider(responses, calls).import_order("1") }
+    assert_equal 1, calls.size
+  end
+
+  test "create_cart sends the currency as a query parameter" do
+    calls = []
+    routed_order_provider({ "cart" => { "CartKey" => "k", "CartItems" => [] } }, calls)
+      .create_cart([ { supplier_sku: "603-x", quantity: 5 } ], currency: "USD")
+    assert_equal [ [ "cart", { currencyCode: "USD" } ] ], calls
+  end
+
   test "create_cart normalizes a built Mouser cart" do
     payload = {
       "CartKey" => "abc-123",
