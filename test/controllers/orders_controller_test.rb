@@ -225,6 +225,27 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
                  JSON.parse(@response.body)["props"]["parts"]
   end
 
+  test "show gives coded boxes their next bag code in box & bag mode only" do
+    order = create_order(organization: @org, supplier: @supplier, reference: "PO-B")
+    box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
+    box.add_bags!(2)
+    sign_in @user
+
+    zones = ->(org_mode) do
+      @org.update_columns(ipn_generation_mode: org_mode)
+      get order_path(order)
+      page = JSON.parse(@response.body[/data-page="app" type="application\/json"[^>]*>(.*?)<\/script>/m, 1])
+      page["props"]["storage_locations"].index_by { |zone| zone["name"] }
+    end
+
+    box_bag = zones.call("box_bag")
+    assert_equal "A-3", box_bag["Box A"]["next_bag_code"]
+    assert_not box_bag["Bag A-1"].key?("next_bag_code")
+    assert box_bag["Bag A-1"].key?("parent_id")
+
+    assert_not zones.call("manual")["Box A"].key?("next_bag_code")
+  end
+
   test "does not expose another organization's order" do
     other = create_organization
     other_supplier = create_supplier(organization: other)

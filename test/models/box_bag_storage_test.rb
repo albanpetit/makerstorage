@@ -24,6 +24,14 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal [ "A-4" ], @box_a.add_bags!(1).map(&:code)
   end
 
+  test "next_bag_codes gives each coded box the code of its next bag" do
+    @box_a.add_bags!(3)
+    create_storage_location(organization: @org, name: "Box without code", location_type: "box")
+    create_storage_location(organization: create_organization, name: "Foreign box", location_type: "box", code: "Z")
+
+    assert_equal({ @box_a => "A-4", @box_b => "B-1" }, StorageLocation.next_bag_codes(@org))
+  end
+
   test "a bag must sit in a box that has a code" do
     shelf = create_storage_location(organization: @org, location_type: "shelf")
     bag = @org.storage_locations.build(location_type: "bag", parent: shelf)

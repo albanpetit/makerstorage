@@ -42,8 +42,9 @@ class OrdersController < ApplicationController
       # for the Mouser supplier (its lines carry Mouser part numbers).
       mouser_cart_enabled: current_organization.mouser_order_configured? && @order.supplier.catalog_provider == "mouser",
       # Storage zones (flat, with parent_id) for the tree picker used to target
-      # where received components land.
-      storage_locations: current_organization.storage_locations.alphabetical.map { |l| serialize_storage_location(l) }
+      # where received components land. In box & bag mode, coded boxes carry
+      # the code of their next bag so the picker can offer a new one.
+      storage_locations: serialize_storage_locations_with_next_bags
     }
   end
 
@@ -440,13 +441,21 @@ class OrdersController < ApplicationController
     }
   end
 
-  def serialize_storage_location(location)
-    {
+  def serialize_storage_location(location, next_bag_code: nil)
+    row = {
       id: location.id,
       name: location.name,
       location_type: location.location_type,
       code: location.code,
       parent_id: location.parent_id
     }
+    next_bag_code ? row.merge(next_bag_code: next_bag_code) : row
+  end
+
+  def serialize_storage_locations_with_next_bags
+    next_bag_codes = current_organization.ipn_generation_mode == "box_bag" ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
+    current_organization.storage_locations.alphabetical.map do |location|
+      serialize_storage_location(location, next_bag_code: next_bag_codes[location.id])
+    end
   end
 end
