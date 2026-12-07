@@ -2,10 +2,12 @@ import { Link, router, useForm } from '@inertiajs/react'
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowDown, ArrowUp, ArrowLeftRight, Cpu, MapPin,
-  Pencil, Printer, Trash2, ExternalLink, Loader2, CircleAlert, HandHelping, History,
+  Pencil, Printer, Trash2, ExternalLink, Loader2, CircleAlert, HandHelping, History, CloudDownload,
 } from 'lucide-react'
 
+import { toast } from 'sonner'
 import { usePermissions } from '@/hooks/use-permissions'
+import { csrfToken } from '@/components/parts/csv'
 import { EditPartDialog } from '@/components/edit-part-dialog'
 import { PrintLabelsDialog } from '@/components/print-labels-dialog'
 import { labelForPart } from '@/lib/labels'
@@ -327,6 +329,30 @@ export function PartDetailSheet({
     })
   }
 
+  // "Fetch from supplier": the server fills the part from the catalogs
+  // (PartCatalogRefresh), then the sheet reloads to show what came in.
+  const [fetchingCatalog, setFetchingCatalog] = useState(false)
+  const refreshFromCatalog = () => {
+    if (partId == null) return
+    setFetchingCatalog(true)
+    fetch(`/parts/${partId}/refresh_from_catalog`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken() },
+    })
+      .then(async (res) => {
+        const body: { status?: string; message?: string; error?: string } = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(body.error || t('Could not reach the supplier catalogs.'))
+        if (body.status === 'updated' || body.status === 'unchanged') toast.success(body.message)
+        else toast.warning(body.message)
+        if (body.status === 'updated') {
+          load()
+          router.reload()
+        }
+      })
+      .catch((error: Error) => toast.error(error.message))
+      .finally(() => setFetchingCatalog(false))
+  }
+
   const applySuggestedThreshold = () => {
     if (!payload) return
     router.post('/alerts/thresholds', { part_ids: [payload.part.id] }, {
@@ -615,7 +641,15 @@ export function PartDetailSheet({
 
                 {/* Specifications */}
                 <div>
-                  <h3 className="mb-2 text-sm font-semibold">{t('Specifications')}</h3>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{t('Specifications')}</h3>
+                    {canWrite && payload.supplier_lookup_enabled && (
+                      <Button size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={fetchingCatalog} onClick={refreshFromCatalog}>
+                        {fetchingCatalog ? <Loader2 className="size-3.5 animate-spin" /> : <CloudDownload className="size-3.5" />}
+                        {t('Fetch from supplier')}
+                      </Button>
+                    )}
+                  </div>
                   <div className="divide-y rounded-lg border">
                     {specs.map(([key, value]) => (
                       <div key={key} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">

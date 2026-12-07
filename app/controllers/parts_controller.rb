@@ -6,14 +6,14 @@ class PartsController < ApplicationController
 
   before_action :verify_organization_access
   before_action :verify_organization_writer, only: %i[
-    create update destroy import lookup extract
-    bulk_move bulk_update_category bulk_update_status bulk_update_tags bulk_assign_supplier
+    create update destroy import lookup extract refresh_from_catalog
+    bulk_move bulk_update_category bulk_update_status bulk_update_tags bulk_assign_supplier bulk_refresh_from_catalog
   ]
   # Bulk delete is scoped to admins/owners, not the general writer role: unlike
   # every other bulk action it's irreversible and can wipe parts org-wide, so it
   # gets the stricter gate that single-part destroy doesn't need.
   before_action :verify_organization_admin, only: %i[bulk_destroy]
-  before_action :set_part, only: %i[show edit update destroy]
+  before_action :set_part, only: %i[show edit update destroy refresh_from_catalog]
 
   # Each AI read is billed to the organization's own Anthropic key.
   rate_limit to: 20, within: 10.minutes, only: :extract, by: -> { current_user.id }, store: AUTH_RATE_LIMIT_STORE,
@@ -214,6 +214,25 @@ class PartsController < ApplicationController
     render json: { error: e.message }, status: :bad_gateway
   end
 
+  # "Fetch from supplier" on the part sheet: fills the part from the org's
+  # catalogs (PartCatalogRefresh) and answers JSON for the sheet to reload.
+  def refresh_from_catalog
+    result = PartCatalogRefresh.new(@part).call
+    message = case result.status
+    when :updated then t("flash.parts.catalog_refresh_updated", provider: provider_label(result.provider))
+    when :unchanged then t("flash.parts.catalog_refresh_unchanged", provider: provider_label(result.provider))
+    when :not_found then t("flash.parts.catalog_refresh_not_found")
+    else t("flash.parts.catalog_refresh_no_reference")
+    end
+    render json: { status: result.status, message: message, fields: result.fields }
+  rescue SupplierCatalog::NotConfiguredError
+    render json: { error: t("flash.parts.no_supplier_catalog_is_configured_add") }, status: :unprocessable_entity
+  rescue SupplierCatalog::LookupError => e
+    render json: { error: e.message }, status: :bad_gateway
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
+  end
+
   # AI-assisted entry: reads the photos / datasheet the add-part dialog sends
   # with the organization's Claude key (PartExtraction) and returns the fields
   # to prefill as JSON. Nothing is saved. Async fetch, not an Inertia visit.
@@ -378,6 +397,18 @@ class PartsController < ApplicationController
     redirect_back_or_to parts_path, notice: t("flash.parts.bulk_supplier", count: parts.size, supplier: supplier.name)
   rescue ActiveRecord::RecordInvalid => e
     bulk_error(t("flash.parts.no_supplier_was_assigned", errors: e.record.errors.full_messages.to_sentence))
+  end
+
+  # Fills the selected parts from the supplier catalogs in the background
+  # (PartCatalogRefreshJob): one lookup per part takes a few seconds.
+  def bulk_refresh_from_catalog
+    return bulk_error(t("flash.parts.no_supplier_catalog_is_configured_add")) unless current_organization.supplier_lookup_configured?
+
+    ids = current_organization.parts.where(id: bulk_part_ids).pluck(:id)
+    return bulk_error(t("flash.parts.select_at_least_one_part")) if ids.empty?
+
+    PartCatalogRefreshJob.perform_later(current_organization, ids, current_user)
+    redirect_back_or_to parts_path, notice: t("flash.parts.bulk_catalog_refresh", count: ids.size)
   end
 
   # Starts a CSV import (PartCsvImport) in the background: the file is kept
@@ -566,6 +597,10 @@ class PartsController < ApplicationController
 
     prefill = params[:prefill].permit(:mpn, :manufacturer, :provider, :supplier_sku, :quantity, :bag_id).to_h
     prefill.transform_values { |value| value.to_s.strip.first(255) }.compact_blank.presence
+  end
+
+  def provider_label(provider)
+    Supplier::CATALOG_PROVIDER_DEFAULTS.dig(provider.to_s, :name) || provider.to_s
   end
 
   def set_part

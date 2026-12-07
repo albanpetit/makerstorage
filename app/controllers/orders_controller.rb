@@ -291,6 +291,11 @@ class OrdersController < ApplicationController
     end
 
     order = build_imported_order(supplier, result, reference, label)
+    # The parts the import had to create only carry a name and an MPN: fill
+    # them from the catalogs (value, package, image, datasheet…) meanwhile.
+    if created_part_ids.any? && current_organization.supplier_lookup_configured?
+      PartCatalogRefreshJob.perform_later(current_organization, created_part_ids, current_user)
+    end
     redirect_to order_path(order), notice: t("flash.orders.supplier_order_imported", count: result.lines.size, supplier: label, reference: reference)
   rescue SupplierCatalog::LookupError => e
     redirect_to orders_path, alert: e.message
@@ -345,18 +350,26 @@ class OrdersController < ApplicationController
   # the Mouser supplier link's SKU/price in sync.
   def reconcile_imported_part(supplier, line)
     part = existing_part_for(supplier, line)
-    part ||= current_organization.parts.create!(
-      category: import_category,
-      name: (line.description.presence || line.mpn.presence || line.supplier_sku).to_s.slice(0, 255),
-      mpn: line.mpn.presence,
-      manufacturer: line.manufacturer.presence
-    )
+    unless part
+      part = current_organization.parts.create!(
+        category: import_category,
+        name: (line.description.presence || line.mpn.presence || line.supplier_sku).to_s.slice(0, 255),
+        mpn: line.mpn.presence,
+        manufacturer: line.manufacturer.presence
+      )
+      created_part_ids << part.id
+    end
 
     link = part.part_suppliers.find_or_initialize_by(supplier_id: supplier.id)
     link.supplier_sku = line.supplier_sku.presence if link.supplier_sku.blank?
     link.unit_price ||= line.unit_price.presence
     link.save
     part
+  end
+
+  # Parts this import created (filled from the catalogs once it's saved).
+  def created_part_ids
+    @created_part_ids ||= []
   end
 
   # A supplier SKU only identifies a part at that supplier: another
@@ -375,9 +388,13 @@ class OrdersController < ApplicationController
   # Matched regardless of case, like category names are unique. A concurrent
   # import creating it first trips the unique index: use theirs.
   def import_category
-    find = -> { current_organization.categories.find_by("LOWER(name) = ?", "uncategorized") }
+    # Named in the user's language, like template categories; an existing
+    # English "Uncategorized" (older imports) is reused.
+    name = I18n.t("order_import.category")
+    names = [ name, "Uncategorized" ].map(&:downcase).uniq
+    find = -> { current_organization.categories.where("LOWER(name) IN (?)", names).order(:id).first }
     @import_category ||= begin
-      find.call || current_organization.categories.create!(name: "Uncategorized")
+      find.call || current_organization.categories.create!(name: name)
     rescue ActiveRecord::RecordNotUnique
       find.call || raise
     end

@@ -2080,5 +2080,7 @@
   "This bag is free": "Ce sachet est libre",
   "Create a part here": "Créer un composant ici",
   "Store an existing part here…": "Ranger un composant existant ici…",
-  "Store": "Ranger"
+  "Store": "Ranger",
+  "Fetch from supplier": "Récupérer chez le fournisseur",
+  "Could not reach the supplier catalogs.": "Impossible de joindre les catalogues fournisseurs."
 }

@@ -140,6 +140,7 @@ export default function PartsIndex({
           suppliers={suppliers}
           tags={tags}
           storageLocations={storage_locations}
+          supplierLookupEnabled={supplier_lookup_enabled}
         />
 
         <PartsTable

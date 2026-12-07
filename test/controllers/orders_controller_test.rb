@@ -318,6 +318,24 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to order_path(order)
   end
 
+  test "import_supplier_order fills the parts it created from the catalogs when one is set up" do
+    @org.update!(mouser_order_api_key: "order-key", mouser_api_key: "search-key")
+    sign_in @user
+
+    result = SupplierCatalog::OrderResult.new(
+      order_number: "9991", status: "Shipped", placed_at: "2026-07-01", total: "5.0", currency: "EUR",
+      lines: [ SupplierCatalog::OrderLineResult.new(mpn: "NEW-IC-9", supplier_sku: "603-new9", description: "New LDO", quantity: 3, unit_price: "1.00") ]
+    )
+    fake = FakeOrderClient.new(order: result)
+
+    assert_enqueued_with(job: PartCatalogRefreshJob) do
+      stub_singleton(SupplierCatalog, :mouser_order_client, ->(_org) { fake }) do
+        post import_supplier_order_orders_path, params: { order_number: "9991" }
+      end
+    end
+    assert_equal "Uncategorized", @org.parts.find_by!(mpn: "NEW-IC-9").category.name
+  end
+
   test "import_supplier_order matches a supplier sku only at that supplier" do
     @org.update!(mouser_order_api_key: "order-key")
     other_supplier = create_supplier(organization: @org, name: "Farnell")

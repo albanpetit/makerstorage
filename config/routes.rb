@@ -68,7 +68,9 @@ Rails.application.routes.draw do
       post :bulk_update_status
       post :bulk_update_tags
       post :bulk_assign_supplier
+      post :bulk_refresh_from_catalog
     end
+    post :refresh_from_catalog, on: :member
 
     resources :part_suppliers, only: %i[create update destroy] do
       member do

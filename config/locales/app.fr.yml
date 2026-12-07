@@ -529,6 +529,13 @@ fr:
       bulk_status:
         one: Statut %{status} appliqué à %{count} composant.
         other: Statut %{status} appliqué à %{count} composants.
+      bulk_catalog_refresh:
+        one: Récupération de %{count} composant depuis les catalogues fournisseurs en arrière-plan. Rechargez la page dans une minute pour le voir.
+        other: Récupération de %{count} composants depuis les catalogues fournisseurs en arrière-plan. Rechargez la page dans une minute pour les voir.
+      catalog_refresh_updated: Composant mis à jour depuis %{provider}.
+      catalog_refresh_unchanged: "%{provider} n'a rien de plus que ce que le composant a déjà."
+      catalog_refresh_not_found: Aucun catalogue fournisseur n'a exactement cette référence (MPN ou référence fournisseur).
+      catalog_refresh_no_reference: Ajoutez d'abord un MPN ou une référence fournisseur au composant.
       bulk_supplier:
         one: '%{supplier} défini comme fournisseur préféré pour %{count} composant.'
         other: '%{supplier} défini comme fournisseur préféré pour %{count} composants.'
@@ -810,6 +817,8 @@ fr:
     pending: en attente
     received: reçue
     shipped: expédiée
+  order_import:
+    category: Non classé
   part_duplicates:
     same_category: Même catégorie, valeur et empreinte
     same_name: Même nom, valeur et empreinte
