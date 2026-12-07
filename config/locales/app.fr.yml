@@ -255,6 +255,8 @@ fr:
     stocktakes:
       already_completed: Ce comptage est déjà terminé.
       another: un autre comptage
+    stock_movements:
+      cannot_undo: Ce mouvement ne peut plus être annulé (seulement les vôtres, dans les 15 minutes, une seule fois).
     supplier_catalog:
       not_configured: Aucun catalogue fournisseur n'est configuré pour cette organisation
   flash:
@@ -677,6 +679,7 @@ fr:
       settings_updated_successfully: Réglages mis à jour.
       turn_on_an_automatic_numbering_mode: Activez un mode de numérotation automatique avant de réattribuer les IPN.
     stock_movements:
+      movement_undone: Mouvement annulé.
       failed_to_record_movement: Impossible d'enregistrer le mouvement.
       movement_recorded_successfully: Mouvement enregistré.
     stocktakes:

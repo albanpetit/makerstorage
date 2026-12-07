@@ -188,6 +188,8 @@ en:
     stocktakes:
       already_completed: This stocktake is already completed.
       another: another stocktake
+    stock_movements:
+      cannot_undo: This movement can no longer be undone (only yours, within 15 minutes, once).
     supplier_catalog:
       not_configured: No supplier catalog is configured for this organization
   flash:
@@ -610,6 +612,7 @@ en:
       settings_updated_successfully: Settings updated successfully.
       turn_on_an_automatic_numbering_mode: Turn on an automatic numbering mode before reassigning IPNs.
     stock_movements:
+      movement_undone: Movement undone.
       failed_to_record_movement: Failed to record movement.
       movement_recorded_successfully: Movement recorded successfully.
     stocktakes:

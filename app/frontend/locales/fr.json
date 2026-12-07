@@ -2090,5 +2090,7 @@
   "What arrived goes into stock now, into the zones set for this line (else where the part already is). The order stays open for the rest.": "Ce qui est arrivé entre en stock maintenant, dans les zones prévues pour cette ligne (sinon là où est déjà le composant). La commande reste ouverte pour le reste.",
   "Quantity received (up to {remaining})": "Quantité reçue (jusqu’à {remaining})",
   "Receive the bag on its order so it's counted once and the order knows what arrived.": "Réceptionnez le sachet sur sa commande : il est compté une seule fois et la commande sait ce qui est arrivé.",
-  "Receive {quantity} on order {reference}": "Réceptionner {quantity} sur la commande {reference}"
+  "Receive {quantity} on order {reference}": "Réceptionner {quantity} sur la commande {reference}",
+  "Movement recorded": "Mouvement enregistré",
+  "Undo": "Annuler"
 }

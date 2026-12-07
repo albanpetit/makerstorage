@@ -1,6 +1,8 @@
 export type Flash = {
   notice?: string
   alert?: string
+  // Set after a stock movement is recorded: its id, for the toast's "Undo".
+  undo_movement?: number
   // Set after PartsController#create, for printing the new part's label.
   created_part?: {
     id: number

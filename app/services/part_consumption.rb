@@ -57,7 +57,11 @@ class PartConsumption
     scope = organization.stock_movements.outbound
     loan_references = organization.loans.where.not(reference: nil).select(:reference)
     scope = scope.where(reference: nil).or(scope.where.not(reference: loan_references))
+    # An undone movement and its undo (StockMovement#undo!) cancel out.
+    undo_rows = organization.stock_movements.undo_rows
     scope.where(transfer: false)
+      .where.not(id: undo_rows.select(Arel.sql("CAST(SUBSTR(stock_movements.reference, #{StockMovement::UNDO_PREFIX.length + 1}) AS INTEGER)")))
+      .where.not(id: undo_rows.select(:id))
   end
 
   # { part_id => Entry } for the given parts (ids or relation) that were used in

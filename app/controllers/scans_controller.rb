@@ -45,6 +45,7 @@ class ScansController < ApplicationController
     )
 
     if movement.save
+      flash[:undo_movement] = movement.id
       redirect_back_or_to scan_path, notice: t("flash.scans.movement_recorded_successfully")
     else
       redirect_back_or_to scan_path, alert: t("flash.scans.failed_to_record_movement"), inertia: { errors: inertia_errors(movement, as: :stock_movement) }
@@ -70,6 +71,7 @@ class ScansController < ApplicationController
     )
 
     if movement.save
+      flash[:undo_movement] = movement.id
       redirect_to scan_path, notice: t("flash.scans.bag_received", quantity: Quantity.format(quantity, part.unit), reference: part.reference, zone: location.name)
     else
       redirect_back_or_to scan_path, alert: t("flash.scans.bag_receive_failed"), inertia: { errors: inertia_errors(movement, as: :stock_movement) }

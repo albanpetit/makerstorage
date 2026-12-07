@@ -98,6 +98,7 @@ Rails.application.routes.draw do
   end
 
   resources :stock_movements, only: %i[index create] do
+    post :undo, on: :member
     get :export, on: :collection
   end
 
