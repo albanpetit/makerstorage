@@ -57,9 +57,11 @@ Rails.application.routes.draw do
   resources :parts, except: %i[new] do
     collection do
       post :import
+      get "imports/:id", action: :import_status, as: :import_status
       post :lookup
       post :extract
       post :rows
+      get :options
       post :bulk_move
       delete :bulk_destroy
       post :bulk_update_category
