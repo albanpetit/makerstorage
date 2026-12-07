@@ -140,6 +140,7 @@ en:
       not_local: '%{host} isn''t a local network address (10.x, 172.16–31.x, 192.168.x).'
       unreachable: Could not reach the printer at %{host}:%{port}. Check that it is on and connected to the server's network.
     lcsc:
+      order_csv_unreadable: "This isn't an LCSC order file: download the order's CSV from lcsc.com (it lists LCSC part numbers and order quantities)."
       failed: 'LCSC search failed: %{error}'
       refused: LCSC refused the search (HTTP %{code}). LCSC has no public API, so its catalog may block or change these requests.
       unreachable: 'Could not reach LCSC: %{error}'
@@ -304,6 +305,7 @@ en:
       the_storage_split_must_add_up: The storage split must add up to the line quantity (%{quantity}).
       this_order_is_and_can_no: This order is %{status} and can no longer be edited.
     orders:
+      choose_an_lcsc_order_file: Choose the CSV file of an LCSC order.
       import_has_no_lines: "%{provider} order %{number} has no importable lines."
       import_already_imported: "%{provider} order %{reference} has already been imported."
       add_a_mouser_order_api_key: Add a Mouser Order API key in Settings → Integrations to build a cart.

@@ -4,7 +4,7 @@ class OrdersController < ApplicationController
   include Auth
 
   before_action :verify_organization_access
-  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order assign_storage assign_bags]
+  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order import_lcsc_order assign_storage assign_bags]
   before_action :set_order, only: %i[show update destroy advance import_project push_to_cart assign_storage assign_bags]
 
   def index
@@ -298,6 +298,33 @@ class OrdersController < ApplicationController
     end
     redirect_to order_path(order), notice: t("flash.orders.supplier_order_imported", count: result.lines.size, supplier: label, reference: reference)
   rescue SupplierCatalog::LookupError => e
+    redirect_to orders_path, alert: e.message
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to orders_path, alert: t("flash.orders.could_not_import_that_order", errors: e.record.errors.full_messages.to_sentence)
+  end
+
+  # LCSC has no order API for us: its order CSV (downloaded from lcsc.com) is
+  # read instead (SupplierCatalog::LcscOrderCsv), into a new order like an
+  # API import. The reference is typed, else the file's name.
+  def import_lcsc_order
+    file = params[:file]
+    return redirect_to(orders_path, alert: t("flash.orders.choose_an_lcsc_order_file")) unless file.respond_to?(:path)
+    return redirect_to(orders_path, alert: BomParser.too_large_message) if BomParser.too_large?(file)
+
+    lines = SupplierCatalog::LcscOrderCsv.parse(file.path, currency: current_organization.currency)
+    reference = params[:reference].to_s.strip.presence || File.basename(file.original_filename.to_s, ".*").first(60).presence || "LCSC #{Date.current.iso8601}"
+    if current_organization.orders.exists?(reference: reference)
+      return redirect_to(orders_path, alert: t("flash.orders.import_already_imported", provider: "LCSC", reference: reference))
+    end
+
+    supplier, = Supplier.ensure_catalog_provider(current_organization, "lcsc")
+    result = SupplierCatalog::OrderResult.new(order_number: reference, status: nil, placed_at: nil, lines: lines)
+    order = build_imported_order(supplier, result, reference, "LCSC")
+    if created_part_ids.any? && current_organization.supplier_lookup_configured?
+      PartCatalogRefreshJob.perform_later(current_organization, created_part_ids, current_user)
+    end
+    redirect_to order_path(order), notice: t("flash.orders.supplier_order_imported", count: lines.size, supplier: "LCSC", reference: reference)
+  rescue SupplierCatalog::LcscOrderCsv::FormatError => e
     redirect_to orders_path, alert: e.message
   rescue ActiveRecord::RecordInvalid => e
     redirect_to orders_path, alert: t("flash.orders.could_not_import_that_order", errors: e.record.errors.full_messages.to_sentence)

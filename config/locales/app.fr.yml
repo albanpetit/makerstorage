@@ -207,6 +207,7 @@ fr:
       not_local: '%{host} n’est pas une adresse du réseau local (10.x, 172.16–31.x, 192.168.x).'
       unreachable: Impossible de joindre l’imprimante à %{host}:%{port}. Vérifiez qu’elle est allumée et reliée au réseau du serveur.
     lcsc:
+      order_csv_unreadable: "Ce n'est pas un fichier de commande LCSC : téléchargez le CSV de la commande sur lcsc.com (il liste les références LCSC et les quantités commandées)."
       failed: 'La recherche LCSC a échoué : %{error}'
       refused: LCSC a refusé la recherche (HTTP %{code}). LCSC n’a pas d’API publique, son catalogue peut donc bloquer ou modifier ces requêtes.
       unreachable: 'Impossible de joindre LCSC : %{error}'
@@ -371,6 +372,7 @@ fr:
       the_storage_split_must_add_up: La répartition doit totaliser la quantité de la ligne (%{quantity}).
       this_order_is_and_can_no: Cette commande est %{status} et ne peut plus être modifiée.
     orders:
+      choose_an_lcsc_order_file: Choisissez le fichier CSV d'une commande LCSC.
       import_has_no_lines: "La commande %{provider} %{number} ne contient aucune ligne importable."
       import_already_imported: "La commande %{provider} %{reference} a déjà été importée."
       add_a_mouser_order_api_key: Ajoutez une clé Mouser Order API dans Réglages → Intégrations pour créer un panier.

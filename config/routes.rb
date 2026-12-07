@@ -162,6 +162,7 @@ Rails.application.routes.draw do
     end
     collection do
       post :import_supplier_order
+      post :import_lcsc_order
     end
 
     resources :order_lines, only: %i[create update destroy] do

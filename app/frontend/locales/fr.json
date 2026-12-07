@@ -2093,5 +2093,9 @@
   "Receive {quantity} on order {reference}": "Réceptionner {quantity} sur la commande {reference}",
   "Movement recorded": "Mouvement enregistré",
   "Undo": "Annuler",
-  "free": "libre"
+  "free": "libre",
+  "LCSC (order file)": "LCSC (fichier de commande)",
+  "Order file (CSV)": "Fichier de commande (CSV)",
+  "On lcsc.com, open the order and download its CSV. New parts are filled from the catalogs if one is set up.": "Sur lcsc.com, ouvrez la commande et téléchargez son CSV. Les nouveaux composants sont complétés depuis les catalogues s’il y en a un de configuré.",
+  "Order number (optional)": "Numéro de commande (facultatif)"
 }
