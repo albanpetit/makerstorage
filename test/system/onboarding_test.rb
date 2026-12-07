@@ -33,14 +33,17 @@ class OnboardingTest < ApplicationSystemTestCase
   test "opening a demo and deleting it" do
     click_on "Explore a demo first"
 
-    assert_text "This is a demo organization"
+    # Building the demo (template, parts, a month of movements) takes about a
+    # second on its own and several on a loaded CI runner: wait past the
+    # default 2 s, like the sign-in does.
+    assert_text "This is a demo organization", wait: 20
     assert_text "Demo workshop"
     assert_text "Needs attention"
     demo = @user.organizations.find_by!(demo: true)
     screenshot("3-demo") if ENV["ONBOARDING_SCREENSHOTS"]
 
     click_on "Delete the demo"
-    assert_no_text "This is a demo organization"
+    assert_no_text "This is a demo organization", wait: 20
     assert_not Organization.exists?(demo.id)
   end
 
