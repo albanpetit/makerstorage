@@ -86,7 +86,7 @@ export default function PartsIndex({
             </p>
           </div>
           <div className="flex-1" />
-          <div className="relative w-full sm:w-64">
+          <div className="relative order-last w-full sm:order-none sm:w-56 xl:w-64">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder={t('Reference, value, location…')}
@@ -106,14 +106,14 @@ export default function PartsIndex({
             </Button>
           )}
           {canWrite && (
-            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setImportOpen(true)} aria-label={t('Import CSV')} title={t('Import CSV')}>
               <Upload className="size-4" />
-              {t('Import CSV')}
+              <span className="hidden xl:inline">{t('Import CSV')}</span>
             </Button>
           )}
-          <Button variant="outline" size="sm" onClick={exportMatching}>
+          <Button variant="outline" size="sm" onClick={exportMatching} aria-label={t('Export CSV')} title={t('Export CSV')}>
             <Download className="size-4" />
-            {t('Export CSV')}
+            <span className="hidden xl:inline">{t('Export CSV')}</span>
           </Button>
           {canWrite && (
             <Button size="sm" onClick={openAddDialog}>
