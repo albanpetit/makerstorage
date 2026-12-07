@@ -41,4 +41,29 @@ class PartFormNewBagTest < ApplicationSystemTestCase
     assert_equal "A-2", part.ipn
     assert_equal @box, part.bag.parent
   end
+
+  test "the opening stock goes into the part's bag without picking a zone" do
+    visit parts_path(new: 1)
+
+    within("[role='dialog']") do
+      find("input[placeholder='e.g. Resistor 10k 1% 0603']").fill_in(with: "Cap 100n")
+      find("#part-category").click
+    end
+    find("[role='option']", text: "Capacitors").click
+
+    within("[role='dialog']") { find("button[role='combobox']", text: "No free bag").click }
+    find("[role='option']", text: "A-2").click
+
+    within("[role='dialog']") do
+      assert_selector "#part-initial-location", text: "In its bag (A-2)"
+      find("#part-initial-quantity").fill_in(with: "40")
+      click_on "Add part"
+    end
+
+    assert_text "Part created successfully."
+    part = @org.parts.find_by!(name: "Cap 100n")
+    assert_equal "A-2", part.ipn
+    assert_equal 40, PartStorage.find_by!(part: part, storage_location: part.bag).quantity
+    assert_equal "Initial stock", part.stock_movements.sole.reason
+  end
 end
