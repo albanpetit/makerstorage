@@ -77,7 +77,7 @@ group :test do
   gem "minitest", "~> 6.1"
 end
 
-gem "inertia_rails", "~> 3.23"
+gem "inertia_rails", "~> 3.24"
 
 gem "vite_rails", "~> 3.11"
 
