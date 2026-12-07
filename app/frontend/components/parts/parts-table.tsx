@@ -17,6 +17,8 @@ import { LIFECYCLE_META, STOCK_STATUS_META, locationLabel, stockStatusKey } from
 import type { Part, PartListPagination } from './types'
 import { t } from '@/lib/i18n'
 import { formatQuantity } from '@/lib/quantity'
+import { formatMoney } from '@/pages/orders/helpers'
+import { useHiddenColumns, type OptionalColumn } from './part-columns'
 
 // Small square thumbnail for a part row. The URL may be a hotlinked supplier
 // image (e.g. Mouser) that the browser can't load — fall back to the icon on
@@ -66,6 +68,8 @@ export function PartsTable({
   onPageChange, onAddPart, onShowPart, onEditPart, parameterColumns = [],
 }: PartsTableProps) {
   const { canWrite } = usePermissions()
+  const hidden = useHiddenColumns()
+  const show = (id: OptionalColumn) => !hidden.has(id)
 
   const { page, page_count: pageCount, page_size: pageSize, total } = pagination
   const allFilteredSelected = matchingIds.length > 0 && matchingIds.every((id) => selected.includes(id))
@@ -130,23 +134,23 @@ export function PartsTable({
                 />
               </TableHead>
               <TableHead className="py-2">{t('Reference')}</TableHead>
-              <TableHead className="py-2">{t('IPN')}</TableHead>
-              <TableHead className="py-2">{t('Category')}</TableHead>
-              <TableHead className="py-2">{t('Value')}</TableHead>
+              {show('ipn') && <TableHead className="py-2">{t('IPN')}</TableHead>}
+              {show('category') && <TableHead className="py-2">{t('Category')}</TableHead>}
+              {show('value') && <TableHead className="py-2">{t('Value')}</TableHead>}
               {parameterColumns.map((column) => (
                 <TableHead key={`param-${column.id}`} className="py-2">{column.name}</TableHead>
               ))}
-              <TableHead className="py-2">{t('Package')}</TableHead>
-              <TableHead className="py-2">{t('Location')}</TableHead>
-              <TableHead className="py-2">{t('Supplier')}</TableHead>
+              {show('package') && <TableHead className="py-2">{t('Package')}</TableHead>}
+              {show('location') && <TableHead className="py-2">{t('Location')}</TableHead>}
+              {show('supplier') && <TableHead className="py-2">{t('Supplier')}</TableHead>}
               <TableHead className="py-2 text-right">{t('Stock')}</TableHead>
-              <TableHead className="py-2">{t('Status')}</TableHead>
-              <TableHead className="py-2 text-right">{t('Stock Value')}</TableHead>
+              {show('status') && <TableHead className="py-2">{t('Status')}</TableHead>}
+              {show('stock_value') && <TableHead className="py-2 text-right">{t('Stock Value')}</TableHead>}
               <TableHead className="w-[60px] py-2">{t('Actions')}</TableHead>
             </TableRow>
             {pageAllSelected && !allFilteredSelected && total > pageIds.length && (
               <TableRow className="bg-muted hover:bg-muted">
-                <TableHead colSpan={12 + parameterColumns.length} className="top-10! py-1.5 text-center text-xs font-normal text-muted-foreground">
+                <TableHead colSpan={12 - hidden.size + parameterColumns.length} className="top-10! py-1.5 text-center text-xs font-normal text-muted-foreground">
                   {t('All {count} parts on this page are selected.', { count: pageIds.length })}{' '}
                   <Button
                     type="button"
@@ -192,57 +196,73 @@ export function PartsTable({
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell className="py-2.5 font-mono text-sm text-muted-foreground">
-                    {part.ipn || '-'}
-                  </TableCell>
-                  <TableCell className="py-2.5">
-                    {part.category ? (
-                      <span className="inline-flex items-center gap-1.5 text-sm">
-                        <span
-                          className="size-1.5 shrink-0 rounded-sm"
-                          style={{ backgroundColor: part.category.color || 'var(--muted-foreground)' }}
-                        />
-                        {part.category.name}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">-</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="py-2.5 font-mono text-sm font-medium">
-                    {part.value || <span className="font-sans text-muted-foreground">-</span>}
-                  </TableCell>
+                  {show('ipn') && (
+                    <TableCell className="py-2.5 font-mono text-sm text-muted-foreground">
+                      {part.ipn || '-'}
+                    </TableCell>
+                  )}
+                  {show('category') && (
+                    <TableCell className="py-2.5">
+                      {part.category ? (
+                        <span className="inline-flex items-center gap-1.5 text-sm">
+                          <span
+                            className="size-1.5 shrink-0 rounded-sm"
+                            style={{ backgroundColor: part.category.color || 'var(--muted-foreground)' }}
+                          />
+                          {part.category.name}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">-</span>
+                      )}
+                    </TableCell>
+                  )}
+                  {show('value') && (
+                    <TableCell className="py-2.5 font-mono text-sm font-medium">
+                      {part.value || <span className="font-sans text-muted-foreground">-</span>}
+                    </TableCell>
+                  )}
                   {parameterColumns.map((column) => (
                     <TableCell key={`param-${column.id}`} className="py-2.5 font-mono text-sm whitespace-nowrap">
                       {part.parameters.find((parameter) => parameter.id === column.id)?.display ?? <span className="font-sans text-muted-foreground">-</span>}
                     </TableCell>
                   ))}
-                  <TableCell className="py-2.5 font-mono text-sm text-muted-foreground">
-                    {part.package_type || '-'}
-                  </TableCell>
-                  <TableCell className="py-2.5 font-mono text-sm text-muted-foreground">
-                    {locationLabel(part.location_names)}
-                  </TableCell>
-                  <TableCell className="py-2.5 text-sm text-muted-foreground">
-                    {part.supplier_name || '-'}
-                  </TableCell>
+                  {show('package') && (
+                    <TableCell className="py-2.5 font-mono text-sm text-muted-foreground">
+                      {part.package_type || '-'}
+                    </TableCell>
+                  )}
+                  {show('location') && (
+                    <TableCell className="py-2.5 font-mono text-sm text-muted-foreground">
+                      {locationLabel(part.location_names)}
+                    </TableCell>
+                  )}
+                  {show('supplier') && (
+                    <TableCell className="py-2.5 text-sm text-muted-foreground">
+                      {part.supplier_name || '-'}
+                    </TableCell>
+                  )}
                   <TableCell className="py-2.5 text-right font-mono text-sm font-semibold">
                     {formatQuantity(part.total_quantity, part.unit)}
                   </TableCell>
-                  <TableCell className="py-2.5">
-                    <div className="flex flex-col items-start gap-1">
-                      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STOCK_STATUS_META[stockKey].className}`}>
-                        {STOCK_STATUS_META[stockKey].label}
-                      </span>
-                      {part.status !== 'active' && (
-                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${LIFECYCLE_META[part.status].className}`}>
-                          {LIFECYCLE_META[part.status].label}
+                  {show('status') && (
+                    <TableCell className="py-2.5">
+                      <div className="flex flex-col items-start gap-1">
+                        <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STOCK_STATUS_META[stockKey].className}`}>
+                          {STOCK_STATUS_META[stockKey].label}
                         </span>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="py-2.5 text-right font-mono text-sm text-muted-foreground">
-                    {stockValue != null ? stockValue.toFixed(2) : '-'}
-                  </TableCell>
+                        {part.status !== 'active' && (
+                          <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${LIFECYCLE_META[part.status].className}`}>
+                            {LIFECYCLE_META[part.status].label}
+                          </span>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
+                  {show('stock_value') && (
+                    <TableCell className="py-2.5 text-right font-mono text-sm text-muted-foreground">
+                      {stockValue != null ? formatMoney(stockValue) : '-'}
+                    </TableCell>
+                  )}
                   <TableCell className="py-2.5">
                     {canWrite && (
                       <Button variant="ghost" size="icon" onClick={() => onEditPart(part.id)} aria-label={t('Edit part')}>

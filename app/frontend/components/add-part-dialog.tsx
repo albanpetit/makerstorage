@@ -132,6 +132,7 @@ export function AddPartDialog({
         name: activePrefill.mpn || data.part.name,
         mpn: activePrefill.mpn || data.part.mpn,
         manufacturer: activePrefill.manufacturer || data.part.manufacturer,
+        ...(activePrefill.bag_id ? { bag_id: activePrefill.bag_id, new_bag_box_id: '' } : {}),
       },
       initial_quantity: activePrefill.quantity || data.initial_quantity,
     })

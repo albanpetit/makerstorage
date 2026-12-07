@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { router } from '@inertiajs/react'
 import { toast } from 'sonner'
 import {
-  Move, Tag as TagIcon, Trash2, Layers, CircleDot, Tags, Truck, Download, Combine,
+  Move, Tag as TagIcon, Trash2, Layers, CircleDot, Tags, Truck, Download, Combine, CloudDownload,
 } from 'lucide-react'
 
 import { usePermissions } from '@/hooks/use-permissions'
@@ -54,13 +54,15 @@ interface BulkActionsProps {
   suppliers: Supplier[]
   tags: Tag[]
   storageLocations: StorageLocationOption[]
+  // A supplier catalog is set up: offers "Fetch from supplier".
+  supplierLookupEnabled?: boolean
 }
 
 // The dark bar shown while parts are selected, plus the edit + confirmation
 // dialogs behind each of its bulk actions (PartsController#bulk_*).
 export function BulkActions({
   selected, loadSelectedParts, hiddenSelectedCount, onClearSelection,
-  categories, suppliers, tags, storageLocations,
+  categories, suppliers, tags, storageLocations, supplierLookupEnabled = false,
 }: BulkActionsProps) {
   const { canWrite, canAdminister } = usePermissions()
 
@@ -194,6 +196,7 @@ export function BulkActions({
     { label: t('Tags'), icon: Tags, action: openTags },
     { label: t('Supplier'), icon: Truck, action: openSupplier },
     { label: t('Labels'), icon: TagIcon, action: () => setLabelsOpen(true) },
+    ...(supplierLookupEnabled ? [ { label: t('Fetch from supplier'), icon: CloudDownload, action: () => router.post('/parts/bulk_refresh_from_catalog', { part_ids: selected }, { preserveScroll: true }) } ] : []),
     { label: t('Export'), icon: Download, action: exportSelected },
     // Opens the duplicates page on the selection, to pick the part to keep.
     ...(selectedCount > 1 ? [ { label: t('Merge'), icon: Combine, action: () => router.get('/parts/duplicates', { part_ids: selected }) } ] : []),

@@ -10,11 +10,15 @@ class OrderLine < ApplicationRecord
 
   # In the part's unit (see Quantity).
   attribute :quantity, Quantity::Type.new
+  # What already came into stock through partial receipts (Order#receive_line!),
+  # the whole quantity once the order is received.
+  attribute :received_quantity, Quantity::Type.new
 
   # Validations
   validates :quantity, quantity: { greater_than: 0, unit_of: :part }
   validates :unit_price, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validate :part_must_belong_to_same_organization
+  validate :quantity_covers_what_was_received
 
   # Callbacks
   # A split sized for the old quantity no longer adds up; keeping it would credit
@@ -24,6 +28,33 @@ class OrderLine < ApplicationRecord
   after_update :clear_stale_allocations, if: :saved_change_to_quantity?
 
   # Methods
+  def remaining_quantity
+    [ Quantity.sum(quantity, -received_quantity.to_d), 0 ].max
+  end
+
+  # Where +amount+ units received after the first +offset+ go: the split's
+  # zones in order (the received units fill them one after the other), then the
+  # part's first location for whatever the split doesn't cover. Returns
+  # [[StorageLocation or nil, quantity]], nil when the part has no location.
+  def receipt_portions(offset, amount)
+    portions = []
+    skip = offset.to_d
+    left = amount.to_d
+    allocations.sort_by(&:id).each do |allocation|
+      break unless left.positive?
+
+      room = allocation.quantity.to_d - skip
+      skip = [ skip - allocation.quantity.to_d, 0 ].max
+      next unless room.positive?
+
+      take = [ room, left ].min
+      portions << [ allocation.storage_location, take ]
+      left -= take
+    end
+    portions << [ part.fallback_storage_location, left ] if left.positive?
+    portions
+  end
+
   def subtotal
     return nil if unit_price.nil?
     quantity.to_d * unit_price
@@ -55,6 +86,14 @@ class OrderLine < ApplicationRecord
   end
 
   private
+
+  # Lowering a line below what already arrived would leave stock nobody
+  # ordered.
+  def quantity_covers_what_was_received
+    return unless quantity && received_quantity.to_d.positive? && quantity.to_d < received_quantity.to_d
+
+    errors.add(:quantity, :below_received, received: Quantity.format(received_quantity, part&.unit))
+  end
 
   def part_must_belong_to_same_organization
     if part.present? && order.present? && part.organization_id != order.organization_id

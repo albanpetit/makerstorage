@@ -1004,7 +1004,7 @@ function AssemblyCard({ project, canWrite, onEdit }: { project: Project; canWrit
                 <li key={parent.id} className="flex items-center gap-2">
                   <Layers className="size-4 text-muted-foreground" />
                   <Link href={`/projects/${parent.id}`} className="hover:underline">{projectLabel(parent)}</Link>
-                  <span className="font-mono text-muted-foreground">× {parent.quantity}</span>
+                  <span className="font-mono text-muted-foreground">× {formatQuantity(parent.quantity)}</span>
                 </li>
               ))}
             </ul>
@@ -1050,7 +1050,7 @@ function AssemblyParts({ parts, lines, reservationsEnabled }: { parts: AssemblyP
                   .map((assembly) => projectLabel(assembly))
                   .join(', ')}
               </TableCell>
-              <TableCell className="text-right font-mono">{entry.quantity}</TableCell>
+              <TableCell className="text-right font-mono">{formatQuantity(entry.quantity)}</TableCell>
               <TableCell className="text-right font-mono">{entry.in_stock}</TableCell>
               {reservationsEnabled && (
                 <TableCell className="text-right font-mono text-muted-foreground">{entry.reserved_elsewhere > 0 ? entry.reserved_elsewhere : '—'}</TableCell>
@@ -1097,7 +1097,7 @@ function BuildHistory({ builds }: { builds: ProjectBuild[] }) {
           {builds.map((build) => (
             <TableRow key={build.id}>
               <TableCell className="text-sm">{new Date(build.built_at).toLocaleString(intlLocale())}</TableCell>
-              <TableCell className="text-right font-mono">{build.quantity}</TableCell>
+              <TableCell className="text-right font-mono">{formatQuantity(build.quantity)}</TableCell>
               <TableCell className="text-right font-mono text-muted-foreground">
                 {build.units} ({tn('{count} ref', '{count} refs', build.references)})
               </TableCell>

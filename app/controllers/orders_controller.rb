@@ -4,7 +4,7 @@ class OrdersController < ApplicationController
   include Auth
 
   before_action :verify_organization_access
-  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order assign_storage assign_bags assign_new_bags]
+  before_action :verify_organization_writer, only: %i[create update destroy advance import_project push_to_cart import_supplier_order import_lcsc_order assign_storage assign_bags assign_new_bags]
   before_action :set_order, only: %i[show update destroy advance import_project push_to_cart assign_storage assign_bags assign_new_bags]
 
   def index
@@ -324,8 +324,40 @@ class OrdersController < ApplicationController
     end
 
     order = build_imported_order(supplier, result, reference, label)
+    # The parts the import had to create only carry a name and an MPN: fill
+    # them from the catalogs (value, package, image, datasheet…) meanwhile.
+    if created_part_ids.any? && current_organization.supplier_lookup_configured?
+      PartCatalogRefreshJob.perform_later(current_organization, created_part_ids, current_user)
+    end
     redirect_to order_path(order), notice: t("flash.orders.supplier_order_imported", count: result.lines.size, supplier: label, reference: reference)
   rescue SupplierCatalog::LookupError => e
+    redirect_to orders_path, alert: e.message
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to orders_path, alert: t("flash.orders.could_not_import_that_order", errors: e.record.errors.full_messages.to_sentence)
+  end
+
+  # LCSC has no order API for us: its order CSV (downloaded from lcsc.com) is
+  # read instead (SupplierCatalog::LcscOrderCsv), into a new order like an
+  # API import. The reference is typed, else the file's name.
+  def import_lcsc_order
+    file = params[:file]
+    return redirect_to(orders_path, alert: t("flash.orders.choose_an_lcsc_order_file")) unless file.respond_to?(:path)
+    return redirect_to(orders_path, alert: BomParser.too_large_message) if BomParser.too_large?(file)
+
+    lines = SupplierCatalog::LcscOrderCsv.parse(file.path, currency: current_organization.currency)
+    reference = params[:reference].to_s.strip.presence || File.basename(file.original_filename.to_s, ".*").first(60).presence || "LCSC #{Date.current.iso8601}"
+    if current_organization.orders.exists?(reference: reference)
+      return redirect_to(orders_path, alert: t("flash.orders.import_already_imported", provider: "LCSC", reference: reference))
+    end
+
+    supplier, = Supplier.ensure_catalog_provider(current_organization, "lcsc")
+    result = SupplierCatalog::OrderResult.new(order_number: reference, status: nil, placed_at: nil, lines: lines)
+    order = build_imported_order(supplier, result, reference, "LCSC")
+    if created_part_ids.any? && current_organization.supplier_lookup_configured?
+      PartCatalogRefreshJob.perform_later(current_organization, created_part_ids, current_user)
+    end
+    redirect_to order_path(order), notice: t("flash.orders.supplier_order_imported", count: lines.size, supplier: "LCSC", reference: reference)
+  rescue SupplierCatalog::LcscOrderCsv::FormatError => e
     redirect_to orders_path, alert: e.message
   rescue ActiveRecord::RecordInvalid => e
     redirect_to orders_path, alert: t("flash.orders.could_not_import_that_order", errors: e.record.errors.full_messages.to_sentence)
@@ -378,18 +410,26 @@ class OrdersController < ApplicationController
   # the Mouser supplier link's SKU/price in sync.
   def reconcile_imported_part(supplier, line)
     part = existing_part_for(supplier, line)
-    part ||= current_organization.parts.create!(
-      category: import_category,
-      name: (line.description.presence || line.mpn.presence || line.supplier_sku).to_s.slice(0, 255),
-      mpn: line.mpn.presence,
-      manufacturer: line.manufacturer.presence
-    )
+    unless part
+      part = current_organization.parts.create!(
+        category: import_category,
+        name: (line.description.presence || line.mpn.presence || line.supplier_sku).to_s.slice(0, 255),
+        mpn: line.mpn.presence,
+        manufacturer: line.manufacturer.presence
+      )
+      created_part_ids << part.id
+    end
 
     link = part.part_suppliers.find_or_initialize_by(supplier_id: supplier.id)
     link.supplier_sku = line.supplier_sku.presence if link.supplier_sku.blank?
     link.unit_price ||= line.unit_price.presence
     link.save
     part
+  end
+
+  # Parts this import created (filled from the catalogs once it's saved).
+  def created_part_ids
+    @created_part_ids ||= []
   end
 
   # A supplier SKU only identifies a part at that supplier: another
@@ -408,9 +448,13 @@ class OrdersController < ApplicationController
   # Matched regardless of case, like category names are unique. A concurrent
   # import creating it first trips the unique index: use theirs.
   def import_category
-    find = -> { current_organization.categories.find_by("LOWER(name) = ?", "uncategorized") }
+    # Named in the user's language, like template categories; an existing
+    # English "Uncategorized" (older imports) is reused.
+    name = I18n.t("order_import.category")
+    names = [ name, "Uncategorized" ].map(&:downcase).uniq
+    find = -> { current_organization.categories.where("LOWER(name) IN (?)", names).order(:id).first }
     @import_category ||= begin
-      find.call || current_organization.categories.create!(name: "Uncategorized")
+      find.call || current_organization.categories.create!(name: name)
     rescue ActiveRecord::RecordNotUnique
       find.call || raise
     end
@@ -469,6 +513,8 @@ class OrdersController < ApplicationController
     {
       id: line.id,
       quantity: line.quantity,
+      received_quantity: line.received_quantity,
+      remaining_quantity: Quantity.normalize(line.remaining_quantity),
       unit_price: line.unit_price&.to_f,
       subtotal: line.subtotal&.to_f,
       allocated_quantity: line.allocated_quantity,

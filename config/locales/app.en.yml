@@ -6,6 +6,7 @@ en:
       messages:
         already_counted: 'is already being counted in %{stocktake}: complete or discard it first'
         another_part: must be another part
+        below_received: "cant be less than what was already received (%{received})"
         assembly_loop: can't use this project, or a project that uses it
         assembly_too_deep: would nest sub-assemblies more than %{count} levels deep
         attachment_size: must be smaller than %{size}
@@ -139,6 +140,7 @@ en:
       not_local: '%{host} isn''t a local network address (10.x, 172.16–31.x, 192.168.x).'
       unreachable: Could not reach the printer at %{host}:%{port}. Check that it is on and connected to the server's network.
     lcsc:
+      order_csv_unreadable: "This isn't an LCSC order file: download the order's CSV from lcsc.com (it lists LCSC part numbers and order quantities)."
       failed: 'LCSC search failed: %{error}'
       refused: LCSC refused the search (HTTP %{code}). LCSC has no public API, so its catalog may block or change these requests.
       unreachable: 'Could not reach LCSC: %{error}'
@@ -170,6 +172,10 @@ en:
       into_itself: An organization can't be merged into itself.
       personal: A personal organization can't be merged into another one.
       source_not_deleted: '%{name} could not be deleted once its data was moved.'
+    orders:
+      not_open: This order is no longer open.
+      receipt_no_location: "%{reference} has no storage zone yet: pick one, or split the line first."
+      receipt_quantity: "Enter a quantity up to what's left to receive (%{remaining})."
     part_import:
       file_missing: The file was lost before it could be read (the server restarted). Import it again.
       no_longer_allowed: You can no longer change parts in this organization, so the import didn't run.
@@ -183,6 +189,8 @@ en:
     stocktakes:
       already_completed: This stocktake is already completed.
       another: another stocktake
+    stock_movements:
+      cannot_undo: This movement can no longer be undone (only yours, within 15 minutes, once).
     supplier_catalog:
       not_configured: No supplier catalog is configured for this organization
   flash:
@@ -283,6 +291,7 @@ en:
       too_many_demos: Too many demos opened. Please try again later.
       unknown_template: Unknown template.
     order_lines:
+      line_received: "Received %{quantity} × %{reference} on %{order}."
       a_chosen_storage_zone_doesn_t: A chosen storage zone doesn't belong to this organization.
       added_to_the_order: Added %{reference} to the order.
       choose_a_category_for_the_new: Choose a category for the new component.
@@ -296,6 +305,7 @@ en:
       the_storage_split_must_add_up: The storage split must add up to the line quantity (%{quantity}).
       this_order_is_and_can_no: This order is %{status} and can no longer be edited.
     orders:
+      choose_an_lcsc_order_file: Choose the CSV file of an LCSC order.
       import_has_no_lines: "%{provider} order %{number} has no importable lines."
       import_already_imported: "%{provider} order %{reference} has already been imported."
       add_a_mouser_order_api_key: Add a Mouser Order API key in Settings → Integrations to build a cart.
@@ -468,6 +478,13 @@ en:
       bulk_status:
         one: Set status to %{status} for %{count} part.
         other: Set status to %{status} for %{count} parts.
+      bulk_catalog_refresh:
+        one: Fetching %{count} part from the supplier catalogs in the background. Reload the page in a minute to see it.
+        other: Fetching %{count} parts from the supplier catalogs in the background. Reload the page in a minute to see them.
+      catalog_refresh_updated: Part updated from %{provider}.
+      catalog_refresh_unchanged: "%{provider} has nothing this part doesn't already have."
+      catalog_refresh_not_found: No supplier catalog has this exact part number (MPN or supplier part number).
+      catalog_refresh_no_reference: Add an MPN or a supplier part number to the part first.
       bulk_supplier:
         one: Assigned %{supplier} as preferred supplier for %{count} part.
         other: Assigned %{supplier} as preferred supplier for %{count} parts.
@@ -495,6 +512,7 @@ en:
       part_created_successfully: Part created successfully.
       part_deleted_successfully: Part deleted successfully.
       part_updated_successfully: Part updated successfully.
+      part_stored_in_bag: "%{reference} is now stored in bag %{bag}."
       please_choose_a_csv_file_to: Please choose a CSV file to import.
       quantity_is_too_large: Quantity is too large
       select_at_least_one_part: Select at least one part.
@@ -602,6 +620,7 @@ en:
       settings_updated_successfully: Settings updated successfully.
       turn_on_an_automatic_numbering_mode: Turn on an automatic numbering mode before reassigning IPNs.
     stock_movements:
+      movement_undone: Movement undone.
       failed_to_record_movement: Failed to record movement.
       movement_recorded_successfully: Movement recorded successfully.
     stocktakes:
@@ -748,6 +767,8 @@ en:
     pending: pending
     received: received
     shipped: shipped
+  order_import:
+    category: Uncategorized
   part_duplicates:
     same_category: Same category, value and footprint
     same_name: Same name, value and footprint

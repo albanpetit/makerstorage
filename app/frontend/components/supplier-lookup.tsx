@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { t } from '@/lib/i18n'
+import { formatUnitPrice } from '@/lib/money'
 
 // A normalized catalog match returned by POST /parts/lookup.
 export interface LookupResult {
@@ -208,7 +209,7 @@ export function SupplierLookup({ defaultQuery = '', autoQuery = null, onApply, a
                   <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                     {result.package_type && <span>{result.package_type}</span>}
                     {result.value && <span>{result.value}</span>}
-                    {result.unit_price && <span className="font-mono">${parseFloat(result.unit_price).toFixed(2)}</span>}
+                    {result.unit_price && <span className="font-mono">{formatUnitPrice(parseFloat(result.unit_price))}</span>}
                   </div>
                 </div>
               </Button>

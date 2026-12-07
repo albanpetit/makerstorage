@@ -6,6 +6,7 @@ fr:
       messages:
         already_counted: 'est déjà en cours de comptage dans %{stocktake} : terminez-le ou abandonnez-le d’abord'
         another_part: doit être un autre composant
+        below_received: "ne peut pas être inférieure à ce qui a déjà été reçu (%{received})"
         assembly_loop: ne peut pas être ce projet ni un projet qui l’utilise
         assembly_too_deep: imbriquerait les sous-ensembles sur plus de %{count} niveaux
         attachment_size: doit faire moins de %{size}
@@ -206,6 +207,7 @@ fr:
       not_local: '%{host} n’est pas une adresse du réseau local (10.x, 172.16–31.x, 192.168.x).'
       unreachable: Impossible de joindre l’imprimante à %{host}:%{port}. Vérifiez qu’elle est allumée et reliée au réseau du serveur.
     lcsc:
+      order_csv_unreadable: "Ce n'est pas un fichier de commande LCSC : téléchargez le CSV de la commande sur lcsc.com (il liste les références LCSC et les quantités commandées)."
       failed: 'La recherche LCSC a échoué : %{error}'
       refused: LCSC a refusé la recherche (HTTP %{code}). LCSC n’a pas d’API publique, son catalogue peut donc bloquer ou modifier ces requêtes.
       unreachable: 'Impossible de joindre LCSC : %{error}'
@@ -237,6 +239,10 @@ fr:
       into_itself: Une organisation ne peut pas être fusionnée avec elle-même.
       personal: Une organisation personnelle ne peut pas être fusionnée dans une autre.
       source_not_deleted: '%{name} n''a pas pu être supprimée une fois ses données déplacées.'
+    orders:
+      not_open: Cette commande n'est plus ouverte.
+      receipt_no_location: "%{reference} n'a encore aucune zone de stockage : choisissez-en une, ou répartissez d'abord la ligne."
+      receipt_quantity: "Saisissez une quantité jusqu'à ce qui reste à recevoir (%{remaining})."
     part_import:
       file_missing: Le fichier a été perdu avant d’être lu (le serveur a redémarré). Importez-le à nouveau.
       no_longer_allowed: 'Vous ne pouvez plus modifier les composants de cette organisation : l’import n’a pas été lancé.'
@@ -250,6 +256,8 @@ fr:
     stocktakes:
       already_completed: Ce comptage est déjà terminé.
       another: un autre comptage
+    stock_movements:
+      cannot_undo: Ce mouvement ne peut plus être annulé (seulement les vôtres, dans les 15 minutes, une seule fois).
     supplier_catalog:
       not_configured: Aucun catalogue fournisseur n'est configuré pour cette organisation
   flash:
@@ -350,6 +358,7 @@ fr:
       too_many_demos: Trop de démos ouvertes. Réessayez plus tard.
       unknown_template: Modèle inconnu.
     order_lines:
+      line_received: "%{quantity} × %{reference} reçu(s) sur %{order}."
       a_chosen_storage_zone_doesn_t: Une zone de stockage choisie n'appartient pas à cette organisation.
       added_to_the_order: '%{reference} ajouté à la commande.'
       choose_a_category_for_the_new: Choisissez une catégorie pour le nouveau composant.
@@ -363,6 +372,7 @@ fr:
       the_storage_split_must_add_up: La répartition doit totaliser la quantité de la ligne (%{quantity}).
       this_order_is_and_can_no: Cette commande est %{status} et ne peut plus être modifiée.
     orders:
+      choose_an_lcsc_order_file: Choisissez le fichier CSV d'une commande LCSC.
       import_has_no_lines: "La commande %{provider} %{number} ne contient aucune ligne importable."
       import_already_imported: "La commande %{provider} %{reference} a déjà été importée."
       add_a_mouser_order_api_key: Ajoutez une clé Mouser Order API dans Réglages → Intégrations pour créer un panier.
@@ -535,6 +545,13 @@ fr:
       bulk_status:
         one: Statut %{status} appliqué à %{count} composant.
         other: Statut %{status} appliqué à %{count} composants.
+      bulk_catalog_refresh:
+        one: Récupération de %{count} composant depuis les catalogues fournisseurs en arrière-plan. Rechargez la page dans une minute pour le voir.
+        other: Récupération de %{count} composants depuis les catalogues fournisseurs en arrière-plan. Rechargez la page dans une minute pour les voir.
+      catalog_refresh_updated: Composant mis à jour depuis %{provider}.
+      catalog_refresh_unchanged: "%{provider} n'a rien de plus que ce que le composant a déjà."
+      catalog_refresh_not_found: Aucun catalogue fournisseur n'a exactement cette référence (MPN ou référence fournisseur).
+      catalog_refresh_no_reference: Ajoutez d'abord un MPN ou une référence fournisseur au composant.
       bulk_supplier:
         one: '%{supplier} défini comme fournisseur préféré pour %{count} composant.'
         other: '%{supplier} défini comme fournisseur préféré pour %{count} composants.'
@@ -562,6 +579,7 @@ fr:
       part_created_successfully: Composant créé.
       part_deleted_successfully: Composant supprimé.
       part_updated_successfully: Composant mis à jour.
+      part_stored_in_bag: "%{reference} est maintenant rangé dans le sachet %{bag}."
       please_choose_a_csv_file_to: Choisissez un fichier CSV à importer.
       quantity_is_too_large: La quantité est trop grande
       select_at_least_one_part: Sélectionnez au moins un composant.
@@ -669,6 +687,7 @@ fr:
       settings_updated_successfully: Réglages mis à jour.
       turn_on_an_automatic_numbering_mode: Activez un mode de numérotation automatique avant de réattribuer les IPN.
     stock_movements:
+      movement_undone: Mouvement annulé.
       failed_to_record_movement: Impossible d'enregistrer le mouvement.
       movement_recorded_successfully: Mouvement enregistré.
     stocktakes:
@@ -815,6 +834,8 @@ fr:
     pending: en attente
     received: reçue
     shipped: expédiée
+  order_import:
+    category: Non classé
   part_duplicates:
     same_category: Même catégorie, valeur et empreinte
     same_name: Même nom, valeur et empreinte

@@ -68,7 +68,9 @@ Rails.application.routes.draw do
       post :bulk_update_status
       post :bulk_update_tags
       post :bulk_assign_supplier
+      post :bulk_refresh_from_catalog
     end
+    post :refresh_from_catalog, on: :member
 
     resources :part_suppliers, only: %i[create update destroy] do
       member do
@@ -96,6 +98,7 @@ Rails.application.routes.draw do
   end
 
   resources :stock_movements, only: %i[index create] do
+    post :undo, on: :member
     get :export, on: :collection
   end
 
@@ -160,10 +163,12 @@ Rails.application.routes.draw do
     end
     collection do
       post :import_supplier_order
+      post :import_lcsc_order
     end
 
     resources :order_lines, only: %i[create update destroy] do
       post :catalog, on: :collection
+      post :receive, on: :member
     end
   end
 

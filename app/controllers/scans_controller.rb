@@ -45,6 +45,7 @@ class ScansController < ApplicationController
     )
 
     if movement.save
+      flash[:undo_movement] = movement.id
       redirect_back_or_to scan_path, notice: t("flash.scans.movement_recorded_successfully")
     else
       redirect_back_or_to scan_path, alert: t("flash.scans.failed_to_record_movement"), inertia: { errors: inertia_errors(movement, as: :stock_movement) }
@@ -70,6 +71,7 @@ class ScansController < ApplicationController
     )
 
     if movement.save
+      flash[:undo_movement] = movement.id
       redirect_to scan_path, notice: t("flash.scans.bag_received", quantity: Quantity.format(quantity, part.unit), reference: part.reference, zone: location.name)
     else
       redirect_back_or_to scan_path, alert: t("flash.scans.bag_receive_failed"), inertia: { errors: inertia_errors(movement, as: :stock_movement) }
@@ -212,14 +214,19 @@ class ScansController < ApplicationController
     }
   end
 
-  # Open orders for the part: receiving the bag here doesn't close them, and
-  # receiving the order afterwards would count the bag a second time.
+  # Open orders for the part: the scanner offers to receive the bag on the
+  # order's line (a partial receipt, Order#receive_line!), since a plain bag
+  # receipt doesn't touch the order and receiving it later would count the bag
+  # a second time.
   def open_orders_for(part)
     OrderLine.joins(:order)
       .where(orders: { organization_id: current_organization.id, status: Order::OPEN_STATUSES }, part_id: part.id)
       .includes(:order)
       .order(:id)
-      .map { |line| { id: line.order.id, reference: line.order.reference, quantity: line.quantity } }
+      .map do |line|
+        { id: line.order.id, reference: line.order.reference, quantity: line.quantity,
+          line_id: line.id, remaining: Quantity.normalize(line.remaining_quantity) }
+      end
   end
 
   def serialize_part(part)
@@ -279,7 +286,11 @@ class ScansController < ApplicationController
       # The count already running over this zone, which "Count this zone" opens
       # instead of starting a second one.
       stocktake: current_organization.stocktakes.in_progress.find { |stocktake| stocktake.covers?(location) }
-        &.then { |stocktake| { id: stocktake.id, reference: stocktake.reference } }
+        &.then { |stocktake| { id: stocktake.id, reference: stocktake.reference } },
+      # Box & bag numbering: an empty bag nobody holds, which the scanner
+      # offers to fill with a new part or an existing one.
+      free_bag: location.bag? && current_organization.ipn_generation_mode == "box_bag" &&
+        location.bag_occupant.nil? && contents.empty?
     }
   end
 

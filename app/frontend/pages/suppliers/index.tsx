@@ -37,6 +37,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { t, intlLocale, tx } from '@/lib/i18n'
+import { formatUnitPrice } from '@/lib/money'
+import { formatQuantity } from '@/lib/quantity'
 
 const AVATAR_COLORS = [
   'bg-amber-600', 'bg-blue-600', 'bg-red-600', 'bg-emerald-600', 'bg-purple-600', 'bg-cyan-600', 'bg-pink-600',
@@ -611,9 +613,9 @@ export default function SuppliersIndex({ suppliers, supplier_detail }: Suppliers
                             <div className="truncate text-xs text-muted-foreground">{component.name}</div>
                           </div>
                           {component.unit_price != null && (
-                            <span className="shrink-0 font-mono text-xs text-muted-foreground">{component.unit_price.toFixed(2)} €</span>
+                            <span className="shrink-0 font-mono text-xs text-muted-foreground">{formatUnitPrice(component.unit_price)} €</span>
                           )}
-                          <span className="w-14 shrink-0 text-right font-mono font-semibold">{component.quantity}</span>
+                          <span className="w-14 shrink-0 text-right font-mono font-semibold">{formatQuantity(component.quantity)}</span>
                         </div>
                       ))}
                     </div>

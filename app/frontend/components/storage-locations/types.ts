@@ -11,6 +11,8 @@ export interface StorageLocationRecord {
   // Stock rows and units held directly in this zone (sub-zones not included).
   refs: number
   units: number
+  // A bag's holder, "value · name" (box & bag numbering); null when free.
+  occupant?: string | null
 }
 
 export interface PartStorageEntry {

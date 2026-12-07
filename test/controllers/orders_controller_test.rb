@@ -318,6 +318,58 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to order_path(order)
   end
 
+  test "import_supplier_order fills the parts it created from the catalogs when one is set up" do
+    @org.update!(mouser_order_api_key: "order-key", mouser_api_key: "search-key")
+    sign_in @user
+
+    result = SupplierCatalog::OrderResult.new(
+      order_number: "9991", status: "Shipped", placed_at: "2026-07-01", total: "5.0", currency: "EUR",
+      lines: [ SupplierCatalog::OrderLineResult.new(mpn: "NEW-IC-9", supplier_sku: "603-new9", description: "New LDO", quantity: 3, unit_price: "1.00") ]
+    )
+    fake = FakeOrderClient.new(order: result)
+
+    assert_enqueued_with(job: PartCatalogRefreshJob) do
+      stub_singleton(SupplierCatalog, :mouser_order_client, ->(_org) { fake }) do
+        post import_supplier_order_orders_path, params: { order_number: "9991" }
+      end
+    end
+    assert_equal "Uncategorized", @org.parts.find_by!(mpn: "NEW-IC-9").category.name
+  end
+
+  test "import_lcsc_order turns an LCSC order file into an order, matching parts by LCSC number" do
+    existing = create_part(organization: @org, category: create_category(organization: @org), mpn: "0603WAF1002T5E")
+    sign_in @user
+
+    assert_difference -> { Order.count } => 1, -> { Part.count } => 1 do
+      post import_lcsc_order_orders_path, params: { file: fixture_file_upload("lcsc_order.csv", "text/csv"), reference: "WM2412070001" }
+    end
+
+    order = Order.find_by!(reference: "WM2412070001")
+    assert_equal "lcsc", order.supplier.catalog_provider
+    assert_equal [ 5, 100 ], order.order_lines.order(:id).map(&:quantity)
+    assert_equal existing, order.order_lines.order(:id).last.part
+    assert_equal "C701334", @org.parts.find_by!(mpn: "ESP32-S2-WROVER-I-N4R2").part_suppliers.sole.supplier_sku
+    assert_redirected_to order_path(order)
+
+    assert_no_difference -> { Order.count } do
+      post import_lcsc_order_orders_path, params: { file: fixture_file_upload("lcsc_order.csv", "text/csv"), reference: "WM2412070001" }
+    end
+  end
+
+  test "import_lcsc_order names the order after the file and refuses another file" do
+    sign_in @user
+
+    post import_lcsc_order_orders_path, params: { file: fixture_file_upload("lcsc_order.csv", "text/csv") }
+    assert Order.exists?(reference: "lcsc_order")
+
+    post import_lcsc_order_orders_path, params: { file: fixture_file_upload("lcsc_order.csv", "text/csv"), reference: "" }
+    assert flash[:alert].present?, "the same file again is already imported"
+    assert_redirected_to orders_path
+
+    post import_lcsc_order_orders_path
+    assert_equal I18n.t("flash.orders.choose_an_lcsc_order_file"), flash[:alert]
+  end
+
   test "import_supplier_order matches a supplier sku only at that supplier" do
     @org.update!(mouser_order_api_key: "order-key")
     other_supplier = create_supplier(organization: @org, name: "Farnell")

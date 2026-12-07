@@ -1,7 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react'
 import { useState } from 'react'
-import { ArrowLeft, Plus, Trash2, Truck, PackageCheck, Ban, Pencil, ClipboardList, ShoppingCart, Boxes, ShoppingBag, PackagePlus } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Truck, PackageCheck, Ban, Pencil, ClipboardList, ShoppingCart, Boxes, ShoppingBag, PackagePlus, Tag as TagIcon } from 'lucide-react'
 
+import { PrintLabelsDialog } from '@/components/print-labels-dialog'
+import { fetchPartRows } from '@/components/parts/csv'
+import { labelForPart } from '@/lib/labels'
 import { AppLayout } from '@/layouts/app-layout'
 import { usePermissions } from '@/hooks/use-permissions'
 import { PageHeader } from '@/components/page-header'
@@ -28,7 +31,7 @@ import { ImportProjectDialog } from '@/components/orders/import-project-dialog'
 import { OrderLinesTable } from '@/components/orders/order-lines-table'
 import type { Order, OrderLine, OrderShowProps } from '@/components/orders/types'
 import { ORDER_STATUS_META, formatMoney } from './helpers'
-import { t, intlLocale } from '@/lib/i18n'
+import { t, tn, intlLocale } from '@/lib/i18n'
 
 const ADVANCE_LABEL: Partial<Record<Order['status'], { label: string; icon: typeof Truck }>> = {
   pending: { get label() { return t('Mark as shipped') }, icon: Truck },
@@ -46,6 +49,7 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
   const [editOpen, setEditOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [receiveOpen, setReceiveOpen] = useState(false)
+  const [labelsOpen, setLabelsOpen] = useState(false)
   // Bumped each time a dialog that starts blank is opened, so it remounts with
   // fresh state.
   const [dialogKey, setDialogKey] = useState(0)
@@ -71,6 +75,12 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
     <AppLayout
       header={
         <PageHeader title={order.reference || `Order #${order.id}`} subtitle={order.supplier.name}>
+          {order.lines.length > 0 && (
+            <Button size="sm" variant="outline" onClick={() => setLabelsOpen(true)}>
+              <TagIcon className="size-4" />
+              {t('Labels')}
+            </Button>
+          )}
           {canWrite && (
             <div className="flex flex-wrap gap-2">
               {order.editable && (
@@ -300,6 +310,13 @@ export default function OrderShow({ order, suppliers, parts, categories, catalog
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <PrintLabelsDialog
+        open={labelsOpen}
+        onOpenChange={setLabelsOpen}
+        count={new Set(order.lines.map((line) => line.part.id)).size}
+        loadItems={() => fetchPartRows({ part_ids: order.lines.map((line) => line.part.id) }).then((parts) => parts.map(labelForPart))}
+        title={tn('Print labels for {count} part', 'Print labels for {count} parts', new Set(order.lines.map((line) => line.part.id)).size)}
+      />
     </AppLayout>
   )
 }

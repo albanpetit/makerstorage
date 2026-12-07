@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronDown, SlidersHorizontal, X } from 'lucide-react'
+import { Check, ChevronDown, Columns3, SlidersHorizontal, X } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -20,10 +20,42 @@ import {
 } from '@/components/ui/select'
 
 import { ParameterFilterDialog } from './parameter-filter-dialog'
+import { OPTIONAL_COLUMNS, setColumnVisible, useHiddenColumns } from './part-columns'
 import { SORT_OPTIONS } from './part-meta'
 import type { SortKey } from './types'
 import type { PartFilters } from './use-part-filters'
 import { t } from '@/lib/i18n'
+
+// Which optional inventory columns are shown (kept per browser).
+function ColumnsMenu() {
+  const hidden = useHiddenColumns()
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" aria-label={t('Columns')}>
+          <Columns3 className="size-3.5" />
+          <span className="hidden lg:inline">{t('Columns')}</span>
+          {hidden.size > 0 && (
+            <Badge className="h-4 min-w-4 rounded-full px-1 text-[10px]">{OPTIONAL_COLUMNS.length - hidden.size}</Badge>
+          )}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        {OPTIONAL_COLUMNS.map((column) => (
+          <DropdownMenuCheckboxItem
+            key={column.id}
+            checked={!hidden.has(column.id)}
+            onCheckedChange={(checked) => setColumnVisible(column.id, checked === true)}
+            onSelect={(event) => event.preventDefault()}
+            className="text-xs"
+          >
+            {column.label}
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 interface FacetMenuProps {
   label: string
@@ -148,6 +180,7 @@ export function PartsFilterBar({ filters, totalCount }: PartsFilterBarProps) {
             ))}
           </SelectContent>
         </Select>
+        <ColumnsMenu />
       </div>
 
       <ParameterFilterDialog

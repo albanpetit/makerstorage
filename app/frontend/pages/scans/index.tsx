@@ -9,11 +9,14 @@ import { useOfflineScanner } from '@/hooks/use-offline-scanner'
 import { PageHeader } from '@/components/page-header'
 import { FlashMessages } from '@/components/flash-messages'
 import { PartDetailSheet } from '@/components/part-detail-sheet'
+import { PartPicker } from '@/components/part-picker'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { QuantityInput } from '@/components/quantity-input'
 import { StorageLocationSelect } from '@/components/storage-location-select'
 import { typeMeta } from '@/components/storage-locations/zone-meta'
 import { t, tn, tx, intlLocale } from '@/lib/i18n'
@@ -119,6 +122,8 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
   })
   const [codeInput, setCodeInput] = useState('')
   const [delta, setDelta] = useState(0)
+  // "I counted N here": typed instead of tapping − / + N times.
+  const [countedText, setCountedText] = useState('')
   const [locationId, setLocationId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [detailPartId, setDetailPartId] = useState<number | null>(null)
@@ -179,6 +184,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
 
   useEffect(() => {
     setDelta(0)
+    setCountedText('')
     setLocationId('')
     setReceiveQuantity(labelResult?.label.quantity ? String(labelResult.label.quantity) : '')
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -231,6 +237,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
         location_name: selectedLocation.name,
       })
       setDelta(0)
+      setCountedText('')
       setSavedOffline(t('Saved on this device. It will be sent when the server can be reached.'))
       if (offline.online) void offline.sync()
       return
@@ -242,7 +249,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
       preserveState: true,
       onStart: () => setSubmitting(true),
       onFinish: () => setSubmitting(false),
-      onSuccess: () => setDelta(0),
+      onSuccess: () => { setDelta(0); setCountedText('') },
       onNetworkError: () => {
         unreachable()
         return false
@@ -501,7 +508,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                       <StorageLocationSelect
                         locations={part.locations.map((location) => (location.quantity > 0 ? { ...location, hint: location.quantity.toLocaleString(intlLocale()) } : location))}
                         value={String(selectedLocation?.id ?? '')}
-                        onValueChange={setLocationId}
+                        onValueChange={(id) => { setLocationId(id); setDelta(0); setCountedText('') }}
                         placeholder={t('Select a location')}
                       />
                     </div>
@@ -527,7 +534,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                           className="size-11 rounded-xl text-xl font-semibold text-red-600 dark:text-red-400"
                           aria-label={t('Remove one')}
                           disabled={!allowNegativeStock && projected <= 0}
-                          onClick={() => setDelta((d) => d - 1)}
+                          onClick={() => { setCountedText(''); setDelta((d) => d - 1) }}
                         >
                           −
                         </Button>
@@ -546,10 +553,29 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                           variant="outline"
                           className="size-11 rounded-xl text-xl font-semibold text-emerald-600 dark:text-emerald-400"
                           aria-label={t('Add one')}
-                          onClick={() => setDelta((d) => d + 1)}
+                          onClick={() => { setCountedText(''); setDelta((d) => d + 1) }}
                         >
                           +
                         </Button>
+                      </div>
+                      <div className="mt-3 flex items-center justify-center gap-2">
+                        <Label htmlFor="scan-counted" className="text-xs font-normal text-muted-foreground">
+                          {t('Counted here')}
+                        </Label>
+                        <div className="w-28">
+                          <QuantityInput
+                            id="scan-counted"
+                            className="h-9 text-center font-mono"
+                            placeholder={selectedLocation ? formatQuantity(selectedLocation.quantity) : '0'}
+                            value={countedText}
+                            disabled={!selectedLocation}
+                            onValueChange={(value) => {
+                              setCountedText(value)
+                              const counted = parseQuantity(value)
+                              setDelta(counted == null || !selectedLocation ? 0 : sumQuantities([ counted, -selectedLocation.quantity ]))
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   )}
@@ -633,6 +659,9 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                         ))}
                       </div>
                     </div>
+                  )}
+                  {result.location.free_bag && canWrite && !onDevice && (
+                    <FreeBagActions bagId={result.location.id} />
                   )}
                   {!onDevice && (
                     <Button variant="outline" className="mt-4 w-full" asChild>
@@ -742,11 +771,34 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
                                   ({order.quantity.toLocaleString(intlLocale())})
                                 </span>
                               ))}
-                              . {t('Receiving the bag here doesn\'t close the order: receive the order instead, or cancel its line, so the stock isn\'t counted twice.')}
+                              . {onDevice || !canWrite
+                                ? t('Receiving the bag here doesn\'t close the order: receive the order instead, or cancel its line, so the stock isn\'t counted twice.')
+                                : t('Receive the bag on its order so it\'s counted once and the order knows what arrived.')}
                             </span>
                           </AlertDescription>
                         </Alert>
                       )}
+                      {canWrite && !onDevice && selectedLocation && labelResult.open_orders
+                        .filter((order) => order.line_id && (order.remaining ?? 0) > 0)
+                        .map((order) => (
+                          <Button
+                            key={`receive-${order.line_id}`}
+                            className="mt-2 w-full"
+                            disabled={!canReceive || submitting || receiveCount > (order.remaining ?? 0)}
+                            onClick={() => router.post(`/orders/${order.id}/order_lines/${order.line_id}/receive`, {
+                              quantity: receiveCount,
+                              storage_location_id: selectedLocation.id,
+                              return_to: 'scan',
+                            }, {
+                              preserveScroll: true,
+                              onStart: () => setSubmitting(true),
+                              onFinish: () => setSubmitting(false),
+                            })}
+                          >
+                            <PackageCheck className="size-4" />
+                            {t('Receive {quantity} on order {reference}', { quantity: receiveCount.toLocaleString(intlLocale()), reference: order.reference || `#${order.id}` })}
+                          </Button>
+                        ))}
 
                       {canWrite && (labelResult.part.locations.length === 0 ? (
                         <div className="mt-4 rounded-xl bg-muted p-4 text-center text-sm text-muted-foreground">
@@ -968,5 +1020,46 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
         onOpenChange={(open) => !open && setDetailPartId(null)}
       />
     </AppLayout>
+  )
+}
+
+// Box & bag numbering: a scanned bag no part holds yet. Create a new part in it
+// (the add dialog opens with the bag picked), or move an existing part into it
+// (its stock follows, like changing the bag in the part form).
+function FreeBagActions({ bagId }: { bagId: number }) {
+  const [partId, setPartId] = useState('')
+  const [storing, setStoring] = useState(false)
+
+  const store = () => {
+    if (!partId) return
+    router.patch(`/parts/${partId}`, { part: { bag_id: String(bagId) }, return_to: 'scan', gather_stock: '1' }, {
+      preserveScroll: true,
+      onStart: () => setStoring(true),
+      onFinish: () => setStoring(false),
+    })
+  }
+
+  return (
+    <div className="mt-4 space-y-2 rounded-xl border border-dashed p-3">
+      <div className="text-xs font-medium text-muted-foreground">{t('This bag is free')}</div>
+      <Button className="w-full" asChild>
+        <Link href={`/parts?new=1&prefill[bag_id]=${bagId}`}>
+          <Plus className="size-4" />
+          {t('Create a part here')}
+        </Link>
+      </Button>
+      <div className="flex gap-2">
+        <PartPicker
+          className="min-w-0 flex-1"
+          value={partId}
+          onPick={(picked) => setPartId(picked ? String(picked.id) : '')}
+          placeholder={t('Store an existing part here…')}
+        />
+        <Button variant="outline" disabled={!partId || storing} onClick={store}>
+          <Check className="size-4" />
+          {t('Store')}
+        </Button>
+      </div>
+    </div>
   )
 }

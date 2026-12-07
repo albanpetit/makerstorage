@@ -48,6 +48,43 @@ class StockMovement < ApplicationRecord
     movement_type == "adjustment"
   end
 
+  # "Undo" on the toast shown right after a movement: the person who wrote it
+  # can reverse it for a short while, as a new movement (the ledger is
+  # append-only), referenced "undo:<id>" so it happens once and consumption
+  # leaves both out (PartConsumption).
+  UNDO_WINDOW = 15.minutes
+  UNDO_PREFIX = "undo:"
+
+  class UndoError < StandardError; end
+
+  scope :undo_rows, -> { where("stock_movements.reference LIKE ?", "#{UNDO_PREFIX}%") }
+
+  def undoable_by?(user)
+    user.present? && user_id == user.id && created_at > UNDO_WINDOW.ago && !transfer && project_build_id.nil? &&
+      !reference.to_s.start_with?(UNDO_PREFIX) && !undone?
+  end
+
+  def undone?
+    organization.stock_movements.exists?(reference: "#{UNDO_PREFIX}#{id}")
+  end
+
+  # Writes the reverse movement. Raises UndoError when it can't be undone, or
+  # RecordInvalid when the stock is no longer there to take back.
+  def undo!(user:)
+    transaction do
+      lock!
+      raise UndoError, I18n.t("errors.stock_movements.cannot_undo") unless undoable_by?(user)
+
+      organization.stock_movements.create!(
+        part: part, storage_location: storage_location, user: user,
+        movement_type: { "in" => "out", "out" => "in" }.fetch(movement_type, "adjustment"),
+        quantity_delta: -quantity_delta,
+        reason: "Undo: #{reason}".strip.first(1000),
+        reference: "#{UNDO_PREFIX}#{id}"
+      )
+    end
+  end
+
   private
 
   def quantity_delta_sign_matches_movement_type

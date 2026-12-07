@@ -8,7 +8,7 @@ class StockMovementsController < ApplicationController
   include CsvText
 
   before_action :verify_organization_access
-  before_action :verify_organization_writer, only: %i[create]
+  before_action :verify_organization_writer, only: %i[create undo]
 
   PAGE_SIZE = 25
   MOVEMENT_TYPES = %w[in out adjustment].freeze
@@ -77,10 +77,22 @@ class StockMovementsController < ApplicationController
     movement.quantity_delta = signed_quantity
 
     if movement.save
+      flash[:undo_movement] = movement.id
       redirect_back_or_to stock_movements_path, notice: t("flash.stock_movements.movement_recorded_successfully")
     else
       redirect_back_or_to stock_movements_path, alert: t("flash.stock_movements.failed_to_record_movement"), inertia: { errors: inertia_errors(movement, as: :stock_movement) }
     end
+  end
+
+  # The toast's "Undo" right after a movement (StockMovement#undo!).
+  def undo
+    movement = current_organization.stock_movements.find(params[:id])
+    movement.undo!(user: current_user)
+    redirect_back_or_to stock_movements_path, notice: t("flash.stock_movements.movement_undone")
+  rescue StockMovement::UndoError => e
+    redirect_back_or_to stock_movements_path, alert: e.message
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_back_or_to stock_movements_path, alert: e.record.errors.full_messages.to_sentence
   end
 
   private

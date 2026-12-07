@@ -36,6 +36,9 @@ export interface ScannedZone {
   contents: Array<{ id: number; reference: string; name: string; quantity: number }>
   // The stocktake already counting this zone, if any (never known offline).
   stocktake: { id: number; reference: string | null } | null
+  // Box & bag numbering: an empty bag no part holds yet, which the scanner
+  // offers to fill (never known offline).
+  free_bag?: boolean
 }
 
 export interface SupplierLabelResult {
@@ -47,7 +50,8 @@ export interface SupplierLabelResult {
   part: ScannedPart | null
   // The same bag was already received (same part, order and quantity).
   previous_receipt: { created_at: string; quantity: number; location_name: string } | null
-  open_orders: Array<{ id: number; reference: string | null; quantity: number }>
+  // line_id / remaining: the order line the bag can be received on (online only).
+  open_orders: Array<{ id: number; reference: string | null; quantity: number; line_id?: number; remaining?: number }>
 }
 
 /** One of the parts a code or a typed search names (ScansController#part_matches). */

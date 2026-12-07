@@ -1,11 +1,22 @@
+import { useState } from 'react'
 import { Link, router } from '@inertiajs/react'
-import { AlertTriangle, Trash2 } from 'lucide-react'
+import { AlertTriangle, Check, PackageCheck, Trash2 } from 'lucide-react'
 
 import { usePermissions } from '@/hooks/use-permissions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { QuantityInput } from '@/components/quantity-input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Table,
   TableBody,
@@ -37,6 +48,25 @@ interface OrderLinesTableProps {
 // blur and the storage column opens the allocation editor.
 export function OrderLinesTable({ order, onEditAllocation }: OrderLinesTableProps) {
   const { canWrite } = usePermissions()
+  // Partial delivery: the line being received and the quantity typed.
+  const [receiveLine, setReceiveLine] = useState<OrderLine | null>(null)
+  const [receiveQuantity, setReceiveQuantity] = useState('')
+  const [receiving, setReceiving] = useState(false)
+
+  const openReceive = (line: OrderLine) => {
+    setReceiveQuantity(String(line.remaining_quantity))
+    setReceiveLine(line)
+  }
+
+  const submitReceive = () => {
+    if (!receiveLine) return
+    router.post(`/orders/${order.id}/order_lines/${receiveLine.id}/receive`, { quantity: receiveQuantity }, {
+      preserveScroll: true,
+      onStart: () => setReceiving(true),
+      onFinish: () => setReceiving(false),
+      onSuccess: () => setReceiveLine(null),
+    })
+  }
 
   const updateLine = (line: OrderLine, data: Record<string, string | number>) => {
     router.patch(`/orders/${order.id}/order_lines/${line.id}`, { order_line: data }, { preserveScroll: true })
@@ -98,6 +128,13 @@ export function OrderLinesTable({ order, onEditAllocation }: OrderLinesTableProp
                   ) : (
                     <span className="font-mono">{formatQuantity(line.quantity, line.part.unit)}</span>
                   )}
+                  {order.editable && line.received_quantity > 0 && (
+                    <div className={`mt-1 text-[11px] ${line.remaining_quantity > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                      {line.remaining_quantity > 0
+                        ? t('{received} received, {remaining} to come', { received: formatQuantity(line.received_quantity), remaining: formatQuantity(line.remaining_quantity, line.part.unit) })
+                        : t('All received')}
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell className="text-right">
                   {canWrite && order.editable ? (
@@ -149,7 +186,20 @@ export function OrderLinesTable({ order, onEditAllocation }: OrderLinesTableProp
                   )}
                 </TableCell>
                 {canWrite && order.editable && (
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {line.remaining_quantity > 0 ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t('Receive part of this line')}
+                        title={t('Receive part of this line')}
+                        onClick={() => openReceive(line)}
+                      >
+                        <PackageCheck className="size-4 text-muted-foreground" />
+                      </Button>
+                    ) : (
+                      <Check className="mx-1.5 inline size-4 text-emerald-600" aria-label={t('All received')} />
+                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -165,6 +215,36 @@ export function OrderLinesTable({ order, onEditAllocation }: OrderLinesTableProp
           )}
         </TableBody>
       </Table>
+
+      <Dialog open={receiveLine !== null} onOpenChange={(open) => !open && setReceiveLine(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('Receive {reference}', { reference: receiveLine?.part.reference ?? '' })}</DialogTitle>
+            <DialogDescription>
+              {t('What arrived goes into stock now, into the zones set for this line (else where the part already is). The order stays open for the rest.')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="receive-quantity">
+              {t('Quantity received (up to {remaining})', { remaining: receiveLine ? formatQuantity(receiveLine.remaining_quantity, receiveLine.part.unit) : '' })}
+            </Label>
+            <QuantityInput
+              id="receive-quantity"
+              unit={receiveLine?.part.unit}
+              value={receiveQuantity}
+              onValueChange={setReceiveQuantity}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReceiveLine(null)}>{t('Cancel')}</Button>
+            <Button disabled={receiving || !(parseQuantity(receiveQuantity) ?? 0)} onClick={submitReceive}>
+              <PackageCheck className="size-4" />
+              {t('Receive')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

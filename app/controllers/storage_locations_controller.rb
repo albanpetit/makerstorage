@@ -13,6 +13,8 @@ class StorageLocationsController < ApplicationController
   def index
     locations = current_organization.storage_locations.alphabetical.to_a
     counts = zone_stock_counts
+    @bag_occupants = current_organization.parts.where.not(bag_id: nil).pluck(:bag_id, :name, :value)
+      .to_h { |bag_id, name, value| [ bag_id, [ value, name ].compact_blank.join(" · ") ] }
 
     render inertia: "storage_locations/index", props: {
       storage_locations: locations.map { |location| serialize_location(location, counts[location.id]) },
@@ -170,7 +172,9 @@ class StorageLocationsController < ApplicationController
       parent_id: location.parent_id,
       position: location.position,
       refs: counts ? counts[0] : 0,
-      units: counts ? Quantity.normalize(counts[1]) : 0
+      units: counts ? Quantity.normalize(counts[1]) : 0,
+      # Box & bag numbering: what the part holding this bag is ("10K · Resistor").
+      occupant: location.bag? ? @bag_occupants&.dig(location.id) : nil
     }
   end
 

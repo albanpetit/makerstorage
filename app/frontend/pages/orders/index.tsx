@@ -81,10 +81,14 @@ export default function OrdersIndex({ orders, suppliers, mouser_order_enabled, d
   const importProviders = [
     ...(mouser_order_enabled ? [{ value: 'mouser', label: t('Mouser') }] : []),
     ...(digikey_order_enabled ? [{ value: 'digikey', label: t('DigiKey') }] : []),
+    // No API: the order's CSV file from lcsc.com.
+    { value: 'lcsc', label: t('LCSC (order file)') },
   ]
 
   const form = useForm({ order: { supplier_id: '', expected_delivery: '' } })
   const importForm = useForm({ order_number: '', provider: importProviders[0]?.value ?? 'mouser' })
+  const [lcscFile, setLcscFile] = useState<File | null>(null)
+  const isLcsc = importForm.data.provider === 'lcsc'
 
   const openDialog = () => {
     form.reset()
@@ -101,6 +105,18 @@ export default function OrdersIndex({ orders, suppliers, mouser_order_enabled, d
 
   const submitImport = (e: React.FormEvent) => {
     e.preventDefault()
+    if (isLcsc) {
+      if (!lcscFile) return
+      router.post('/orders/import_lcsc_order', { file: lcscFile, reference: importForm.data.order_number }, {
+        forceFormData: true,
+        onSuccess: () => {
+          importForm.reset()
+          setLcscFile(null)
+          setImportOpen(false)
+        },
+      })
+      return
+    }
     importForm.post('/orders/import_supplier_order', {
       onSuccess: () => {
         importForm.reset()
@@ -289,16 +305,30 @@ export default function OrdersIndex({ orders, suppliers, mouser_order_enabled, d
                 </div>
               )}
 
+              {isLcsc && (
+                <div className="space-y-2">
+                  <Label htmlFor="import-lcsc-file">{t('Order file (CSV)')}</Label>
+                  <Input
+                    id="import-lcsc-file"
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={(e) => setLcscFile(e.target.files?.[0] ?? null)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t('On lcsc.com, open the order and download its CSV. New parts are filled from the catalogs if one is set up.')}
+                  </p>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="import-order-number">
-                  {importForm.data.provider === 'digikey' ? t('Sales order number') : t('Web or sales order number')}
+                  {isLcsc ? t('Order number (optional)') : importForm.data.provider === 'digikey' ? t('Sales order number') : t('Web or sales order number')}
                 </Label>
                 <Input
                   id="import-order-number"
                   value={importForm.data.order_number}
                   onChange={(e) => importForm.setData('order_number', e.target.value)}
                   placeholder="e.g. 12345678"
-                  autoFocus
+                  autoFocus={!isLcsc}
                 />
               </div>
             </div>
@@ -307,7 +337,7 @@ export default function OrdersIndex({ orders, suppliers, mouser_order_enabled, d
               <Button type="button" variant="outline" onClick={() => setImportOpen(false)}>
                 {t('Cancel')}
               </Button>
-              <Button type="submit" disabled={importForm.processing || !importForm.data.order_number.trim()}>
+              <Button type="submit" disabled={importForm.processing || (isLcsc ? !lcscFile : !importForm.data.order_number.trim())}>
                 {t('Import')}
               </Button>
             </DialogFooter>

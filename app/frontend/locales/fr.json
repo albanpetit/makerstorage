@@ -1,4 +1,5 @@
 {
+  "Columns": "Colonnes",
   " This includes parts hidden by your current filters.": " Y compris les composants masqués par vos filtres.",
   " {count} alerts have no preferred supplier and will be skipped.": {
     "one": " {count} alerte n’a pas de fournisseur préféré et sera ignorée.",
@@ -2097,5 +2098,27 @@
     "one": "{count} composant trouvé",
     "other": "{count} composants trouvés"
   },
-  "Only the first {count} are listed: type more of the reference to narrow the search.": "Seuls les {count} premiers sont affichés : tapez davantage de la référence pour affiner la recherche."
+  "Only the first {count} are listed: type more of the reference to narrow the search.": "Seuls les {count} premiers sont affichés : tapez davantage de la référence pour affiner la recherche.",
+  "Counted here": "Compté ici",
+  "This bag is free": "Ce sachet est libre",
+  "Create a part here": "Créer un composant ici",
+  "Store an existing part here…": "Ranger un composant existant ici…",
+  "Store": "Ranger",
+  "Fetch from supplier": "Récupérer chez le fournisseur",
+  "Could not reach the supplier catalogs.": "Impossible de joindre les catalogues fournisseurs.",
+  "{received} received, {remaining} to come": "{received} reçu(s), {remaining} à venir",
+  "All received": "Tout est reçu",
+  "Receive part of this line": "Recevoir une partie de cette ligne",
+  "Receive {reference}": "Recevoir {reference}",
+  "What arrived goes into stock now, into the zones set for this line (else where the part already is). The order stays open for the rest.": "Ce qui est arrivé entre en stock maintenant, dans les zones prévues pour cette ligne (sinon là où est déjà le composant). La commande reste ouverte pour le reste.",
+  "Quantity received (up to {remaining})": "Quantité reçue (jusqu’à {remaining})",
+  "Receive the bag on its order so it's counted once and the order knows what arrived.": "Réceptionnez le sachet sur sa commande : il est compté une seule fois et la commande sait ce qui est arrivé.",
+  "Receive {quantity} on order {reference}": "Réceptionner {quantity} sur la commande {reference}",
+  "Movement recorded": "Mouvement enregistré",
+  "Undo": "Annuler",
+  "free": "libre",
+  "LCSC (order file)": "LCSC (fichier de commande)",
+  "Order file (CSV)": "Fichier de commande (CSV)",
+  "On lcsc.com, open the order and download its CSV. New parts are filled from the catalogs if one is set up.": "Sur lcsc.com, ouvrez la commande et téléchargez son CSV. Les nouveaux composants sont complétés depuis les catalogues s’il y en a un de configuré.",
+  "Order number (optional)": "Numéro de commande (facultatif)"
 }

@@ -4,6 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { t, tn, intlLocale } from '@/lib/i18n'
 import { formatUnitPrice } from '@/lib/money'
 import { ORDER_STATUS_META } from '@/pages/orders/helpers'
+import { formatQuantity } from '@/lib/quantity'
 
 // One priced order line for the part (PartsController#serialize_price_history).
 export interface PricePoint {
@@ -135,7 +136,7 @@ export function PriceHistory({ points }: { points: PricePoint[] }) {
               {point.status !== 'received' && (
                 <Badge variant="outline" className={meta.className}>{meta.label}</Badge>
               )}
-              <span className="shrink-0 text-muted-foreground">× {point.quantity}</span>
+              <span className="shrink-0 text-muted-foreground">× {formatQuantity(point.quantity)}</span>
               <span className="shrink-0 font-mono font-semibold">{formatUnitPrice(point.unit_price)}</span>
             </div>
           )

@@ -143,6 +143,65 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ false, true, true ], part.stock_movements.order(:id).map(&:transfer), "the bag change is a move, not a use"
   end
 
+  test "storing a part in a scanned bag gathers its stock there and returns to the scanner" do
+    bag = @box.add_bags!(1).first
+    shelf = create_storage_location(organization: @org, name: "Shelf", location_type: "shelf", code: "S1")
+    part = create_part(organization: @org, category: @category, ipn: nil)
+    @org.stock_movements.create!(part: part, storage_location: shelf, movement_type: "in", quantity_delta: 9)
+
+    patch part_path(part), params: { part: { bag_id: bag.id }, return_to: "scan", gather_stock: "1" }
+
+    assert_redirected_to scan_path(code: "A-1")
+    assert_equal bag, part.reload.bag
+    assert_equal 0, PartStorage.find_by!(part: part, storage_location: shelf).quantity
+    assert_equal 9, PartStorage.find_by!(part: part, storage_location: bag).quantity
+    assert part.stock_movements.where.not(id: part.stock_movements.minimum(:id)).all?(&:transfer)
+  end
+
+  test "storing a part in a bag another part holds goes back to the scanner with the error" do
+    bag = @box.add_bags!(1).first
+    create_part(organization: @org, category: @category, bag: bag)
+    part = create_part(organization: @org, category: @category)
+
+    patch part_path(part), params: { part: { bag_id: bag.id }, return_to: "scan", gather_stock: "1" }, headers: { "HTTP_REFERER" => scan_url(code: "A-1") }
+
+    assert_redirected_to scan_url(code: "A-1")
+    assert_nil part.reload.bag
+    assert flash[:alert].present?
+  end
+
+  test "the scanner flags a free bag, not one a part holds" do
+    free, held = @box.add_bags!(2)
+    create_part(organization: @org, category: @category, bag: held)
+
+    get scan_path(code: free.code)
+    assert inertia_props["result"]["location"]["free_bag"]
+
+    get scan_path(code: held.code)
+    assert_equal "part", inertia_props["result"]["kind"], "a held bag's code is its part's IPN"
+
+    get scan_path(code: "zone:#{held.id}")
+    assert_not inertia_props["result"]["location"]["free_bag"]
+  end
+
+  test "the zones page names each bag's holder" do
+    held, free = @box.add_bags!(2)
+    create_part(organization: @org, category: @category, bag: held, name: "Resistor", value: "10K")
+
+    get storage_locations_path
+
+    rows = inertia_props["storage_locations"].index_by { |row| row["id"] }
+    assert_equal "10K · Resistor", rows[held.id]["occupant"]
+    assert_nil rows[free.id]["occupant"]
+    assert_nil rows[@box.id]["occupant"]
+  end
+
+  test "the add dialog takes a bag from the scanner's prefill" do
+    get parts_path(new: 1, prefill: { bag_id: "42" })
+
+    assert_equal({ "bag_id" => "42" }, inertia_props["add_prefill"])
+  end
+
   test "update takes a part's stray stock out of another part's bag into the bag picked for it" do
     bag1, bag2 = @box.add_bags!(2)
     holder = create_part(organization: @org, category: @category)
