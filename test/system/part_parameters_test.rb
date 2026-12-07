@@ -38,7 +38,8 @@ class PartParametersTest < ApplicationSystemTestCase
     assert_selector "th", text: "Resistance"
     assert_selector "td", text: "22 kΩ"
 
-    click_on "Resistance"
+    find("[data-slot='dropdown-menu-trigger']", text: "Parameters").click
+    find("[role='menuitem']", text: "Resistance").click
     within("[role='dialog']") do
       fill_in "Min", with: "10k"
       fill_in "Max", with: "47k"

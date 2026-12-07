@@ -117,7 +117,10 @@ export function PartsTable({
     ) : (
       <>
         <Table className="bg-background" containerClassName="overflow-visible">
-          <TableHeader className="sticky top-0 z-10">
+          {/* Sticky on the cells, not the <thead>: WebKit (iPad Safari) lays a
+              sticky thead out apart from the body and its labels drift off
+              their columns when the table scrolls sideways. */}
+          <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-muted">
             <TableRow className="bg-muted hover:bg-muted">
               <TableHead className="w-10 py-2">
                 <Checkbox
@@ -143,7 +146,7 @@ export function PartsTable({
             </TableRow>
             {pageAllSelected && !allFilteredSelected && total > pageIds.length && (
               <TableRow className="bg-muted hover:bg-muted">
-                <TableHead colSpan={12 + parameterColumns.length} className="py-1.5 text-center text-xs font-normal text-muted-foreground">
+                <TableHead colSpan={12 + parameterColumns.length} className="top-10! py-1.5 text-center text-xs font-normal text-muted-foreground">
                   {t('All {count} parts on this page are selected.', { count: pageIds.length })}{' '}
                   <Button
                     type="button"
