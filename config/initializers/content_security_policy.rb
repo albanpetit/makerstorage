@@ -16,7 +16,9 @@ Rails.application.configure do
     policy.form_action :self
     # Inline scripts must carry the request nonce (see the theme script in the
     # application layout); everything else is Vite's same-origin bundles.
-    policy.script_src  :self
+    # 'wasm-unsafe-eval' lets the scanner compile its same-origin WebAssembly
+    # barcode reader (app/frontend/lib/barcode-decoder.ts); it allows no eval().
+    policy.script_src  :self, :wasm_unsafe_eval
     # Radix/shadcn set inline style attributes. Fonts are bundled by Vite and
     # served same-origin: no third-party font CDN (it would see every visitor).
     policy.style_src   :self, :unsafe_inline

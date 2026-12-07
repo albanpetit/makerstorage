@@ -4,6 +4,7 @@
 // answers again), and a service worker that keeps the page itself so it can be
 // reopened offline (app/views/pwa/service-worker.js; HTTPS or localhost only).
 import { deletePrefix, getItem, setItem, updateItem } from './store'
+import { ZXING_WASM_URL } from '../barcode-decoder'
 import type { OfflineSnapshot, PendingScan } from './lookup'
 
 export * from './lookup'
@@ -108,6 +109,8 @@ export async function keepScannerPageOffline(): Promise<boolean> {
     document.querySelectorAll<HTMLScriptElement>('script[src]').forEach((script) => urls.add(script.src))
     document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"], link[rel="modulepreload"], link[rel="icon"], link[rel="manifest"]').forEach((link) => urls.add(link.href))
     performance.getEntriesByType('resource').forEach((entry) => urls.add(entry.name))
+    // The camera's barcode reader, loaded only once a scan starts.
+    urls.add(new URL(ZXING_WASM_URL, location.href).href)
     const sameOrigin = [...urls].filter((url) => {
       try {
         return new URL(url).origin === location.origin

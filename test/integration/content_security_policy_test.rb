@@ -16,6 +16,10 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     assert_includes img_src, "https://*.digikey.com"
     assert_not_includes img_src, "https:"
     assert_not_includes img_src, "http:"
+    # The scanner's WebAssembly barcode reader may compile; eval() stays off.
+    script_src = policy[/script-src ([^;]*)/, 1].split
+    assert_includes script_src, "'wasm-unsafe-eval'"
+    assert_not_includes script_src, "'unsafe-eval'"
   end
 
   test "CSP_ENFORCE turns the same policy into an enforced one" do
