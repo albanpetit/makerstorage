@@ -618,7 +618,6 @@
   "Importing a placed DigiKey order acts on behalf of your account, so it needs a one-time authorization. Your DigiKey app's callback URL must be set to {url}.": "Importer une commande DigiKey passée agit au nom de votre compte et demande donc une autorisation unique. L’URL de rappel de votre application DigiKey doit être {url}.",
   "In": "Entrée",
   "In category templates": "Dans des gabarits de catégorie",
-  "In its bag": "Dans son sachet",
   "In manual mode the operator types the reference freely; the settings above only provide a suggested pre-filled value.": "En mode manuel, l’opérateur saisit librement la référence ; les réglages ci-dessus ne servent qu’à pré-remplir une valeur suggérée.",
   "In progress": "En cours",
   "In progress: nothing changes in stock until the stocktake is completed.": "En cours : rien ne change dans le stock tant que le comptage n’est pas terminé.",
@@ -2061,5 +2060,7 @@
   "Delete your account?": "Supprimer votre compte ?",
   "This cannot be undone. Download a backup of your organizations first if you may want their data back. To confirm, enter your password.": "Cette action est irréversible. Téléchargez d’abord une sauvegarde de vos organisations si vous pourriez vouloir récupérer leurs données. Pour confirmer, saisissez votre mot de passe.",
   "Legal notice": "Mentions légales",
-  "Legal": "Informations légales"
+  "Legal": "Informations légales",
+  "In its bag ({code})": "Dans son sachet ({code})",
+  "Recorded in the stock history as the opening stock.": "Enregistré dans l’historique du stock comme stock initial."
 }
