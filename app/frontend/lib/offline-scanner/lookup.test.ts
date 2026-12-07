@@ -123,6 +123,26 @@ describe('OfflineLookup', () => {
     expect(lookup('zone:99')).toMatchObject({ kind: 'location', location: { id: 99, children_count: 2, parts_count: 0 } })
   })
 
+  it("finds a part by a supplier's part number", () => {
+    expect(lookup('296-1395-5-nd')).toMatchObject({ kind: 'part', part: { id: 2 } })
+  })
+
+  it('lists the parts sharing an exact code', () => {
+    const shared = snapshot({ parts: [ part({ id: 1, mpn: 'LM358' }), part({ id: 2, mpn: 'LM358B', barcode: 'lm358', stock: [[100, 7]] }) ] })
+    expect(new OfflineLookup(shared, []).lookup('LM358')).toMatchObject({
+      kind: 'matches', more: false, parts: [ { id: 1, total_quantity: 0 }, { id: 2, total_quantity: 7 } ],
+    })
+  })
+
+  it('searches typed text in part numbers and names, a camera read stays exact', () => {
+    const typed = (code: string) => new OfflineLookup(snapshot(), []).lookup(code, { search: true })
+    expect(lookup('HC595')).toEqual({ kind: 'unknown' })
+    expect(typed('HC595')).toMatchObject({ kind: 'part', part: { id: 2 } })
+    expect(typed('1395-5')).toMatchObject({ kind: 'part', part: { id: 2 } })
+    expect(typed('MS-00')).toMatchObject({ kind: 'matches', more: false, parts: [ { id: 1 }, { id: 2 } ] })
+    expect(typed('s')).toEqual({ kind: 'unknown' })
+  })
+
   it('answers unknown for anything else', () => {
     expect(lookup('nope')).toEqual({ kind: 'unknown' })
     expect(lookup('zone:12345')).toEqual({ kind: 'unknown' })
