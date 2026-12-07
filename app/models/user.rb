@@ -34,6 +34,7 @@ class User < ApplicationRecord
   has_many :sent_invitations, class_name: "OrganizationMembership", foreign_key: :invited_by_id,
            inverse_of: :invited_by, dependent: :nullify
   has_many :stocktakes, dependent: :nullify
+  has_many :part_imports, dependent: :nullify
   has_many :completed_stocktakes, class_name: "Stocktake", foreign_key: :completed_by_id,
            inverse_of: :completed_by, dependent: :nullify
   has_many :counted_stocktake_lines, class_name: "StocktakeLine", foreign_key: :counted_by_id,
@@ -71,6 +72,19 @@ class User < ApplicationRecord
   end
 
   # Check if the user is an owner of an organization
+  # Organizations the user is an active owner of.
+  def owned_organizations_count
+    active_organization_memberships.where(role: "owner").count
+  end
+
+  # Whether the user already owns as many organizations as the install allows
+  # (config.x.max_organizations_per_user, nil = no limit). Checked before
+  # creating or restoring one: each organization has its own storage quota.
+  def organization_limit_reached?
+    limit = Rails.configuration.x.max_organizations_per_user
+    limit.present? && owned_organizations_count >= limit
+  end
+
   def owner_of?(organization)
     active_organization_memberships.exists?(organization: organization, role: "owner")
   end
@@ -131,7 +145,9 @@ class User < ApplicationRecord
           organization.destroy! if organization.organization_memberships.granting_access.where.not(user_id: id).none?
         end
         activity_events.update_all(user_id: nil, user_name: DELETED_USER_NAME)
-        borrowed_loans.update_all(borrower_id: nil, borrower_name: DELETED_USER_NAME, borrower_contact: nil)
+        anonymize_events_about_me
+        Loan.anonymize_borrower(borrowed_loans, DELETED_USER_NAME)
+        borrowed_loans.update_all(borrower_id: nil)
         destroy!
       end
     end
@@ -145,6 +161,14 @@ class User < ApplicationRecord
   end
 
   private
+
+  # Entries whose subject is the user's membership (invited, role changed,
+  # removed) carry their name in the label. (Loans they borrowed, with their
+  # movements and entries, are rewritten by Loan.anonymize_borrower.)
+  def anonymize_events_about_me
+    ActivityEvent.where(subject_type: "OrganizationMembership", subject_id: organization_memberships.select(:id))
+      .update_all(subject_label: DELETED_USER_NAME)
+  end
 
   # Account emails go out in the language the user picked, else in the one of
   # the request that triggered them (their browser's).
