@@ -199,11 +199,11 @@ export function AppSidebar() {
 
   return (
     <>
-    <Sidebar>
+    <Sidebar collapsible="icon">
       <SidebarHeader>
-        <Link href="/" className="flex items-center gap-2.5 px-2 pt-1 pb-2 transition-opacity hover:opacity-80">
+        <Link href="/" className="flex items-center gap-2.5 px-2 pt-1 pb-2 transition-opacity hover:opacity-80 group-data-[collapsible=icon]:px-0">
           <img src={logo} alt={t('Makerstorage')} className="size-7 rounded-md" />
-          <span className="text-sm font-semibold tracking-tight">{t('Makerstorage')}</span>
+          <span className="text-sm font-semibold tracking-tight group-data-[collapsible=icon]:hidden">{t('Makerstorage')}</span>
         </Link>
 
         <SidebarMenu>
@@ -215,7 +215,7 @@ export function AppSidebar() {
                   className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 >
                   <div
-                    className={`flex aspect-square size-8 items-center justify-center overflow-hidden rounded-md text-xs font-bold text-white ${currentOrganization?.logo_url ? 'bg-muted' : currentOrganization ? ORG_BADGE_COLORS[currentOrganization.id % ORG_BADGE_COLORS.length] : 'bg-muted-foreground'}`}
+                    className={`flex aspect-square size-8 shrink-0 items-center justify-center overflow-hidden rounded-md text-xs font-bold text-white ${currentOrganization?.logo_url ? 'bg-muted' : currentOrganization ? ORG_BADGE_COLORS[currentOrganization.id % ORG_BADGE_COLORS.length] : 'bg-muted-foreground'}`}
                   >
                     {currentOrganization?.logo_url ? (
                       <img src={currentOrganization.logo_url} alt="" className="size-full object-cover" />
@@ -235,7 +235,7 @@ export function AppSidebar() {
                         : t('No organization')}
                     </span>
                   </div>
-                  <ChevronsUpDown className="ml-auto size-4" />
+                  <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -322,14 +322,14 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem className="flex items-center gap-2">
+          <SidebarMenuItem className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   size="lg"
                   className="flex-1 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
                 >
-                  <Avatar className="size-8">
+                  <Avatar className="size-8 shrink-0">
                     <AvatarFallback>{userInitials}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
@@ -341,7 +341,7 @@ export function AppSidebar() {
                       {pendingInvitationsCount}
                     </Badge>
                   )}
-                  <ChevronUp className={pendingInvitationsCount > 0 ? 'size-4' : 'ml-auto size-4'} />
+                  <ChevronUp className={`${pendingInvitationsCount > 0 ? 'size-4' : 'ml-auto size-4'} group-data-[collapsible=icon]:hidden`} />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent

@@ -78,7 +78,7 @@ export default function PartsIndex({
       <div className="-m-4 flex h-[100svh] flex-col">
         {/* Topbar */}
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-b bg-background px-4 py-3 sm:px-5">
-          <SidebarTrigger className="-ml-1 md:hidden" />
+          <SidebarTrigger className="-ml-1" />
           <div>
             <h1 className="text-base font-semibold tracking-tight">{t('Inventory')}</h1>
             <p className="text-xs text-muted-foreground">

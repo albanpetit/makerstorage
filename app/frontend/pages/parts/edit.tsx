@@ -245,7 +245,7 @@ export default function EditPart({ part, categories, footprints, suppliers, tags
       <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center gap-4">
-          <SidebarTrigger className="-ml-1 md:hidden" />
+          <SidebarTrigger className="-ml-1" />
           <Button variant="ghost" size="icon" asChild>
             <Link href="/parts">
               <ArrowLeft className="size-4" />
