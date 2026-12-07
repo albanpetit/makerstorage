@@ -2092,5 +2092,6 @@
   "Receive the bag on its order so it's counted once and the order knows what arrived.": "Réceptionnez le sachet sur sa commande : il est compté une seule fois et la commande sait ce qui est arrivé.",
   "Receive {quantity} on order {reference}": "Réceptionner {quantity} sur la commande {reference}",
   "Movement recorded": "Mouvement enregistré",
-  "Undo": "Annuler"
+  "Undo": "Annuler",
+  "free": "libre"
 }

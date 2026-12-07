@@ -449,7 +449,16 @@ export default function StorageLocationsIndex({ storage_locations, zone_stock, r
                         )}
                       </span>
                       <Icon className={`size-4 shrink-0 ${meta.className.split(' ')[1]}`} />
-                      <span className="min-w-0 flex-1 truncate">{row.location.name}</span>
+                      {row.location.location_type === 'bag' && row.location.code ? (
+                        <span className={`min-w-0 flex-1 truncate ${row.location.occupant || row.refCount > 0 ? '' : 'text-muted-foreground'}`}>
+                          <span className="font-mono">{row.location.code}</span>
+                          <span className="ml-1.5 text-xs text-muted-foreground">
+                            {row.location.occupant ?? (row.refCount > 0 ? '' : t('free'))}
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate">{row.location.name}</span>
+                      )}
                       {row.refCount > 0 && (
                         <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">{row.refCount}</Badge>
                       )}

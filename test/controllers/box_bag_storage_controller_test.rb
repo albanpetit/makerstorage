@@ -184,6 +184,18 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_not inertia_props["result"]["location"]["free_bag"]
   end
 
+  test "the zones page names each bag's holder" do
+    held, free = @box.add_bags!(2)
+    create_part(organization: @org, category: @category, bag: held, name: "Resistor", value: "10K")
+
+    get storage_locations_path
+
+    rows = inertia_props["storage_locations"].index_by { |row| row["id"] }
+    assert_equal "10K · Resistor", rows[held.id]["occupant"]
+    assert_nil rows[free.id]["occupant"]
+    assert_nil rows[@box.id]["occupant"]
+  end
+
   test "the add dialog takes a bag from the scanner's prefill" do
     get parts_path(new: 1, prefill: { bag_id: "42" })
 
