@@ -32,17 +32,58 @@ class ScanCode
     @organization = organization
   end
 
+  # Typed searches (Scanner page's manual field) need this many characters, and
+  # list at most this many parts.
+  SEARCH_MIN_LENGTH = 2
+  SEARCH_LIMIT = 10
+
   # IPNs are matched first: they are unique per organization and what labels
   # print, whereas an MPN can be shared by several parts.
   def part(code)
+    parts_matching(code).first
+  end
+
+  # Every part the code names exactly (case-insensitive): the part: fallback or
+  # the IPN when one matches, else every part whose barcode, SKU, MPN or a
+  # supplier's part number (DigiKey, Mouser, LCSC… reference) is the code.
+  def parts_matching(code)
     parts = @organization.parts
     if (match = code.match(PART_CODE))
-      return parts.find_by(id: match[1])
+      return parts.where(id: match[1]).to_a
     end
 
     downcased = code.downcase
-    parts.find_by("LOWER(ipn) = ?", downcased) ||
-      parts.where("LOWER(barcode) = :code OR LOWER(sku) = :code OR LOWER(mpn) = :code", code: downcased).first
+    by_ipn = parts.find_by("LOWER(ipn) = ?", downcased)
+    return [ by_ipn ] if by_ipn
+
+    supplier_sku = PartSupplier.where("LOWER(supplier_sku) = ?", downcased).select(:part_id)
+    parts.where("LOWER(barcode) = :code OR LOWER(sku) = :code OR LOWER(mpn) = :code", code: downcased)
+      .or(parts.where(id: supplier_sku))
+      .order(:id)
+      .to_a
+  end
+
+  # Parts whose IPN, MPN, SKU, barcode, supplier part number or name contains
+  # the typed text (case-insensitive), the ones starting with it first. Returns
+  # [parts, more?], where more? says the list was cut at +limit+.
+  def search(query, limit: SEARCH_LIMIT)
+    query = query.to_s.strip
+    return [ [], false ] if query.length < SEARCH_MIN_LENGTH
+
+    parts = @organization.parts
+    contains = "%#{Part.sanitize_sql_like(query)}%"
+    prefix = "#{Part.sanitize_sql_like(query)}%"
+    columns = %w[parts.ipn parts.mpn parts.sku parts.barcode parts.name]
+    supplier_sku = PartSupplier.where("part_suppliers.supplier_sku LIKE ? ESCAPE '\\'", contains).select(:part_id)
+    starts = columns.map { |column| "#{column} LIKE :prefix ESCAPE '\\'" }.join(" OR ")
+
+    found = parts.where(columns.map { |column| "#{column} LIKE :contains ESCAPE '\\'" }.join(" OR "), contains: contains)
+      .or(parts.where(id: supplier_sku))
+      .order(Arel.sql(Part.sanitize_sql_array([ "CASE WHEN #{starts} THEN 0 ELSE 1 END", { prefix: prefix } ])))
+      .order(:name, :id)
+      .limit(limit + 1)
+      .to_a
+    [ found.first(limit), found.size > limit ]
   end
 
   def location(code)

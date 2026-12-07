@@ -111,8 +111,8 @@ class OfflineScannerTest < ApplicationSystemTestCase
   private
 
   def look_up(code)
-    fill_in placeholder: "IPN, barcode, SKU, MPN, or zone code…", with: code
-    click_on "Look up code"
+    fill_in placeholder: "IPN, MPN, supplier part number, name or zone code…", with: code
+    click_on "Look up"
   end
 
   def go_offline

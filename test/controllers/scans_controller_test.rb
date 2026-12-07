@@ -239,6 +239,76 @@ class ScansControllerTest < ActionDispatch::IntegrationTest
     assert_nil inertia_props["preferred_location_id"]
   end
 
+  test "index finds a part by a supplier's part number" do
+    user = create_user
+    org = user.organizations.first
+    part = create_part(organization: org, mpn: "LM358DR")
+    PartSupplier.create!(part: part, supplier: create_supplier(organization: org, name: "LCSC"), supplier_sku: "C7950")
+
+    sign_in user
+    get scan_path, params: { code: "c7950" }
+
+    assert_equal "part", inertia_props["result"]["kind"]
+    assert_equal part.id, inertia_props["result"]["part"]["id"]
+  end
+
+  test "index lists the parts sharing an exact code" do
+    user = create_user
+    org = user.organizations.first
+    first = create_part(organization: org, name: "Op-amp A", mpn: "LM358")
+    second = create_part(organization: org, name: "Op-amp B", mpn: "LM358B", barcode: "LM358")
+    PartStorage.create!(part: second, storage_location: create_storage_location(organization: org), quantity: 7)
+
+    sign_in user
+    get scan_path, params: { code: "LM358" }
+
+    result = inertia_props["result"]
+    assert_equal "matches", result["kind"]
+    assert_equal [ first.id, second.id ], result["parts"].map { |part| part["id"] }
+    assert_equal [ 0, 7 ], result["parts"].map { |part| part["total_quantity"] }
+    assert_equal false, result["more"]
+  end
+
+  test "a typed search finds parts by part of their MPN or supplier part number" do
+    user = create_user
+    org = user.organizations.first
+    supplier = create_supplier(organization: org, name: "DigiKey")
+    regulator = create_part(organization: org, name: "Regulator", mpn: "AMS1117-3.3")
+    PartSupplier.create!(part: regulator, supplier: supplier, supplier_sku: "AMS1117-3.3CT-ND")
+    other = create_part(organization: org, name: "Regulator 5V", mpn: "AMS1117-5.0")
+
+    sign_in user
+    get scan_path, params: { code: "ams1117", search: 1 }
+    result = inertia_props["result"]
+    assert_equal "matches", result["kind"]
+    assert_equal [ regulator.id, other.id ], result["parts"].map { |part| part["id"] }
+    assert_equal [ "AMS1117-3.3CT-ND" ], result["parts"].first["supplier_skus"]
+
+    get scan_path, params: { code: "3.3CT", search: 1 }
+    assert_equal "part", inertia_props["result"]["kind"]
+    assert_equal regulator.id, inertia_props["result"]["part"]["id"]
+  end
+
+  test "a camera read never matches part of a reference" do
+    user = create_user
+    create_part(organization: user.organizations.first, mpn: "AMS1117-3.3")
+
+    sign_in user
+    get scan_path, params: { code: "AMS1117" }
+
+    assert_equal "unknown", inertia_props["result"]["kind"]
+  end
+
+  test "a typed search stays within the organization" do
+    user = create_user
+    create_part(organization: create_organization, mpn: "SECRET-PART")
+
+    sign_in user
+    get scan_path, params: { code: "SECRET", search: 1 }
+
+    assert_equal "unknown", inertia_props["result"]["kind"]
+  end
+
   test "index returns unknown for a code that matches nothing" do
     user = create_user
 
