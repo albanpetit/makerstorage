@@ -13,6 +13,8 @@ export interface StorageLocationRecord {
   units: number
   // A bag's holder, "value · name" (box & bag numbering); null when free.
   occupant?: string | null
+  // Box & bag numbering: on a coded box, the code its next bag gets.
+  next_bag_code?: string
 }
 
 export interface PartStorageEntry {
