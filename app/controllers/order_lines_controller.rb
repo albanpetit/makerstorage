@@ -174,6 +174,8 @@ class OrderLinesController < ApplicationController
   # Replaces +line+'s allocations with +allocs+. An empty set clears them (line
   # reverts to the fallback location); a non-empty set must sum to the line
   # quantity and reference zones in this org. Raises AllocationError otherwise.
+  # A part whose bag never got its units follows them to a new bag
+  # (OrderLine#follow_allocated_bag!).
   def apply_allocations(line, allocs)
     if allocs.empty?
       line.allocations.destroy_all
@@ -190,6 +192,7 @@ class OrderLinesController < ApplicationController
 
     line.allocations.destroy_all
     allocs.each { |a| line.allocations.create!(storage_location_id: a[:storage_location_id], quantity: a[:quantity]) }
+    line.follow_allocated_bag!
   end
 
   def catalog_part_params

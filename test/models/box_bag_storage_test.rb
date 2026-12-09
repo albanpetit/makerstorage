@@ -186,6 +186,80 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_not PartStorage.exists?(part: old, storage_location: bag)
   end
 
+  test "a bag left empty because the part's stock went to another bag is free again" do
+    reserved, = @box_a.add_bags!(1)
+    elsewhere, = @box_b.add_bags!(1)
+    part = create_part(organization: @org) # takes A-1, never stocked there
+    assert_equal reserved, part.bag
+    stock(part, elsewhere, 10)
+
+    assert_includes @org.free_bags, reserved
+    assert_not_includes @org.free_bags, elsewhere
+  end
+
+  test "an unstocked bag stays held while the part's stock sits outside bags" do
+    @box_a.add_bags!(1)
+    part = create_part(organization: @org)
+    stock(part, create_storage_location(organization: @org, location_type: "shelf"), 10)
+
+    assert_empty @org.free_bags
+  end
+
+  test "a part whose order line goes to another bag before any receipt follows it" do
+    reserved, = @box_a.add_bags!(1)
+    order = create_order(organization: @org)
+    part = create_part(organization: @org, skip_bag_claim: true)
+    line = order.order_lines.create!(part: part, quantity: 10)
+    order.allocate_lines_to_bags!(new_bags_in: @box_b) # part takes B-1
+    taken = part.reload.bag
+    assert_equal "B-1", part.ipn
+
+    target = reserved # A-1, free
+    line.allocations.destroy_all
+    line.allocations.create!(storage_location: target, quantity: 10)
+    line.follow_allocated_bag!
+
+    assert_equal [ target, "A-1" ], [ part.reload.bag, part.ipn ]
+    assert_includes @org.free_bags, taken
+  end
+
+  test "a part keeps its bag when its line is split or sent outside bags, or once stocked there" do
+    own, other = @box_a.add_bags!(2)
+    part = create_part(organization: @org) # A-1
+    shelf = create_storage_location(organization: @org, location_type: "shelf")
+    line = create_order(organization: @org).order_lines.create!(part: part, quantity: 10)
+
+    line.allocations.create!(storage_location: shelf, quantity: 10)
+    line.follow_allocated_bag!
+    assert_equal own, part.reload.bag
+
+    line.allocations.destroy_all
+    line.allocations.create!(storage_location: other, quantity: 4)
+    line.allocations.create!(storage_location: shelf, quantity: 6)
+    line.follow_allocated_bag!
+    assert_equal own, part.reload.bag
+
+    stock(part, own, 1)
+    line.allocations.destroy_all
+    line.allocations.create!(storage_location: other, quantity: 10)
+    line.follow_allocated_bag!
+    assert_equal own, part.reload.bag
+  end
+
+  test "a part doesn't follow its line into a bag another part holds" do
+    own, held = @box_a.add_bags!(2)
+    part = create_part(organization: @org) # A-1
+    holder = create_part(organization: @org) # A-2
+    assert_equal held, holder.bag
+    line = create_order(organization: @org).order_lines.create!(part: part, quantity: 10)
+    line.allocations.create!(storage_location: held, quantity: 10)
+
+    line.follow_allocated_bag!
+
+    assert_equal own, part.reload.bag
+    assert_equal held, holder.reload.bag
+  end
+
   test "restocking a bag before it's reused keeps it with its part" do
     bag = @box_a.add_bags!(1).first
     part = create_part(organization: @org)
@@ -341,6 +415,23 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal "A-2", in_bag.ipn
     assert_nil elsewhere.reload.ipn
     assert_includes @org.free_bags, bag1
+  end
+
+  test "reassigning IPNs moves a part out of a bag it left empty into the bag holding its stock" do
+    reserved, = @box_a.add_bags!(1)
+    elsewhere, = @box_b.add_bags!(1)
+    part = create_part(organization: @org) # took A-1, received into B-1 instead
+    stock(part, elsewhere, 10)
+    stays = create_part(organization: @org, skip_bag_claim: true)
+    stays_bag, = @box_b.add_bags!(1)
+    stays.update!(bag: stays_bag)
+    stock(stays, stays_bag, 3)
+
+    assert_equal 1, @org.reassign_ipns!
+
+    assert_equal [ elsewhere, "B-1" ], [ part.reload.bag, part.ipn ]
+    assert_equal [ stays_bag, "B-2" ], [ stays.reload.bag, stays.ipn ]
+    assert_equal reserved, @org.free_bags.first
   end
 
   test "reassigning IPNs keeps the reference of parts without a bag by default" do
