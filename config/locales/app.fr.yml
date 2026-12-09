@@ -253,6 +253,8 @@ fr:
       other_organization: Les composants d’une autre organisation ne peuvent pas être fusionnés.
       pick_one: Choisissez au moins un autre composant à fusionner.
       units: Des composants comptés dans des unités différentes (%{units}) ne peuvent pas être fusionnés.
+    parts:
+      on_open_loan: "Ce composant est encore prêté : clôturez le prêt avant de le supprimer."
     stocktakes:
       already_completed: Ce comptage est déjà terminé.
       another: un autre comptage
@@ -578,6 +580,7 @@ fr:
       no_supplier_was_assigned: 'Aucun fournisseur n''a été affecté : %{errors}.'
       part_created_successfully: Composant créé.
       part_deleted_successfully: Composant supprimé.
+      part_deleted_with_history: "Composant et son historique supprimés."
       part_updated_successfully: Composant mis à jour.
       part_stored_in_bag: "%{reference} est maintenant rangé dans le sachet %{bag}."
       please_choose_a_csv_file_to: Choisissez un fichier CSV à importer.

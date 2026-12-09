@@ -186,6 +186,8 @@ en:
       other_organization: Parts of another organization can't be merged.
       pick_one: Pick at least one other part to merge.
       units: Parts counted in different units (%{units}) can't be merged.
+    parts:
+      on_open_loan: "This part is still out on a loan: settle the loan before deleting it."
     stocktakes:
       already_completed: This stocktake is already completed.
       another: another stocktake
@@ -511,6 +513,7 @@ en:
       no_supplier_was_assigned: 'No supplier was assigned: %{errors}.'
       part_created_successfully: Part created successfully.
       part_deleted_successfully: Part deleted successfully.
+      part_deleted_with_history: "Part and its history deleted."
       part_updated_successfully: Part updated successfully.
       part_stored_in_bag: "%{reference} is now stored in bag %{bag}."
       please_choose_a_csv_file_to: Please choose a CSV file to import.

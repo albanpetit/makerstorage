@@ -361,6 +361,58 @@ class Part < ApplicationRecord
     [ ipn, name ].compact_blank.join(" · ")
   end
 
+  # Raised by #destroy_with_history! when the part can't go even with its history.
+  class HistoryDeletionError < StandardError; end
+
+  # What a plain #destroy refuses to delete (ledger and order history), counted
+  # for the delete dialog.
+  def history_counts
+    {
+      movements: stock_movements.count,
+      orders: order_lines.distinct.count(:order_id),
+      loans: loan_lines.distinct.count(:loan_id),
+      open_loans: loan_lines.outstanding.distinct.count(:loan_id)
+    }
+  end
+
+  def history?
+    stock_movements.exists? || order_lines.exists? || loan_lines.exists?
+  end
+
+  # Deletes the part along with the history a plain #destroy keeps: its stock
+  # movements (and so its stock rows), its lines on purchase orders (order
+  # totals recomputed) and on settled loans. For a part entered by mistake,
+  # e.g. supplies received with an order. Its bag is free once it's gone.
+  # Refused while a loan still has some of it out. One transaction.
+  def destroy_with_history!
+    transaction do
+      lock!
+      raise HistoryDeletionError, I18n.t("errors.parts.on_open_loan") if loan_lines.outstanding.exists?
+
+      order_ids = order_lines.distinct.pluck(:order_id)
+      loan_ids = loan_lines.distinct.pluck(:loan_id)
+
+      ActivityEvent.without_recording do
+        movements = StockMovement.where(part_id: id)
+        lines = OrderLine.where(part_id: id)
+        StocktakeLine.where(part_id: id).delete_all
+        StocktakeLine.where(stock_movement_id: movements.select(:id)).update_all(stock_movement_id: nil)
+        movements.delete_all
+        OrderLineAllocation.where(order_line_id: lines.select(:id)).delete_all
+        lines.delete_all
+        LoanLine.where(part_id: id).delete_all
+        Loan.where(id: loan_ids).where.missing(:loan_lines).destroy_all
+        part_storages.reload
+        destroy!
+      end
+      organization.orders.where(id: order_ids).find_each(&:recalculate_total!)
+      ActivityEvent.record!(organization, "destroy", self, details: { "history" => true })
+    end
+    self
+  rescue ActiveRecord::RecordNotDestroyed => e
+    raise HistoryDeletionError, e.record.errors.full_messages.to_sentence.presence || e.message
+  end
+
   private
 
   # Checked only when files are being attached, so other saves don't load them.
