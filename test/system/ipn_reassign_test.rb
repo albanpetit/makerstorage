@@ -36,7 +36,7 @@ class IpnReassignSystemTest < ApplicationSystemTestCase
     end
 
     assert_text "Updated the IPN of 1 part", wait: 20
-    assert_equal [ "MS-00001", @bag ], [ @in_bag.reload.ipn, @in_bag.bag ]
+    assert_equal [ "MS-00001", @bag ], [ @in_bag.reload.ipn, @in_bag.current_bag ]
     assert_equal "MS-00002", @elsewhere.reload.ipn
   end
 end

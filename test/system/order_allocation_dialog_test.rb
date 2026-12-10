@@ -129,7 +129,7 @@ class OrderAllocationDialogTest < ApplicationSystemTestCase
     end
 
     assert_text "2 nouveaux sachets ajoutés à Boîte B"
-    assert_equal %w[B-3 B-4], [ @part.reload.bag.code, second.reload.bag.code ]
+    assert_equal %w[B-3 B-4], [ @part.reload.current_bag.code, second.reload.current_bag.code ]
     assert_equal [ @part.bag_id ], @line.allocations.reload.map(&:storage_location_id)
   end
 end
