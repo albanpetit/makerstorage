@@ -256,15 +256,16 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal own, part.reload.bag
   end
 
-  test "a part doesn't follow its line into a bag another part holds" do
+  test "an order line can't be stored in a bag another part holds" do
     own, held = @box_a.add_bags!(2)
     part = create_part(organization: @org) # A-1
-    holder = create_part(organization: @org) # A-2
+    holder = create_part(organization: @org) # A-2, waiting for its delivery
     assert_equal held, holder.bag
     line = create_order(organization: @org).order_lines.create!(part: part, quantity: 10)
-    line.allocations.create!(storage_location: held, quantity: 10)
 
-    line.follow_allocated_bag!
+    allocation = line.allocations.build(storage_location: held, quantity: 10)
+    assert_not allocation.valid?
+    assert allocation.errors.added?(:storage_location, :bag_held_by, code: "A-2", part: holder.name)
 
     assert_equal own, part.reload.bag
     assert_equal held, holder.reload.bag
@@ -509,5 +510,78 @@ class BoxBagStorageTest < ActiveSupport::TestCase
 
     assert_equal [ drawer ], part.listed_part_storages.map(&:storage_location)
     assert_equal drawer, part.fallback_storage_location
+  end
+
+  test "stock can't go back into an emptied bag that now holds another part's units" do
+    shelf = create_storage_location(organization: @org, location_type: "shelf")
+    own, left = @box_a.add_bags!(2)
+    stayer = create_part(organization: @org, bag: own)
+    stock(stayer, own, 2)
+    mover = create_part(organization: @org, bag: left)
+    stock(mover, left, 3)
+    stock(mover, left, -3)
+    stock(mover, shelf, 3)
+
+    # Some of the stayer's units go into the bag the mover left: the mover
+    # gives it up, the stayer keeps its own bag.
+    stock(stayer, left, 1)
+    assert_nil mover.reload.bag
+    assert_equal own, stayer.reload.bag
+
+    error = assert_raises(ActiveRecord::RecordInvalid) { stock(mover, left, 1) }
+    assert_match "A-2", error.message
+    assert_equal [ stayer.id ], PartStorage.where(storage_location: left).where("quantity > 0").pluck(:part_id)
+  end
+
+  test "units put in another part's bag can still be taken out" do
+    bag = @box_a.add_bags!(1).first
+    holder = create_part(organization: @org, bag: bag)
+    stock(holder, bag, 2)
+    stray = create_part(organization: @org, skip_bag_claim: true)
+    @org.update_columns(bags_enabled: false)
+    stock(stray, bag, 4)
+    @org.update_columns(bags_enabled: true)
+
+    assert_difference -> { PartStorage.find_by(part: stray, storage_location: bag).quantity }, -4 do
+      stock(stray, bag, -4)
+    end
+  end
+
+  test "a bag stays with its part while its units are out on loan" do
+    bag = @box_a.add_bags!(2).first
+    tool = create_part(organization: @org, bag: bag)
+    stock(tool, bag, 1)
+    loan = @org.loans.new(borrower_name: "Sam", due_on: Date.current + 7)
+    loan.loan_lines.new(part: tool, storage_location: bag, quantity: 1)
+    loan.lend!(user: nil)
+
+    assert_equal [ "A-2" ], @org.free_bags.pluck(:code)
+    assert_equal bag, tool.reload.current_bag
+    assert_equal "A-2", create_part(organization: @org).bag.code
+
+    loan.return_all!(user: nil)
+    assert_equal bag, tool.reload.bag
+    assert_equal 1, PartStorage.find_by(part: tool, storage_location: bag).quantity
+  end
+
+  test "a bag an open order will fill for a part isn't free for another" do
+    bag = @box_a.add_bags!(2).first
+    ordered = create_part(organization: @org, skip_bag_claim: true)
+    order = create_order(organization: @org)
+    line = order.order_lines.create!(part: ordered, quantity: 5)
+    line.allocations.create!(storage_location: bag, quantity: 5)
+
+    assert_equal [ "A-2" ], @org.free_bags.pluck(:code)
+    assert_includes @org.free_bags(for_part: ordered).pluck(:code), "A-1"
+    assert_equal "A-2", create_part(organization: @org).bag.code
+
+    other = create_part(organization: @org, skip_bag_claim: true)
+    error = assert_raises(ActiveRecord::RecordInvalid) { stock(other, bag, 1) }
+    assert_match ordered.name, error.message
+    second = create_order(organization: @org).order_lines.create!(part: other, quantity: 1)
+    assert_not second.allocations.build(storage_location: bag, quantity: 1).valid?
+
+    order.update_columns(status: "cancelled")
+    assert_includes @org.free_bags.pluck(:code), "A-1"
   end
 end

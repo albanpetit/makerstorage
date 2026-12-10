@@ -112,30 +112,32 @@ class StockMovement < ApplicationRecord
 
   # Numbered bags keep one component per bag: stock can't go into a bag that
   # holds another part's stock, or that is set aside for another part still
-  # waiting for its delivery. A bag its last part was emptied out of is free.
+  # waiting for its delivery, or that an open order will fill for another
+  # part. A bag its last part was emptied out of is free. Only stock going in
+  # is checked, so units put in the wrong bag can always be taken out.
   def bag_must_not_hold_another_part
-    return unless storage_location&.bag? && organization&.bags_enabled? && part
-    return if storage_location.bag_occupant&.id == part_id
-    return if organization.free_bags(for_part: part).exists?(id: storage_location_id)
+    return unless storage_location&.bag? && organization&.bags_enabled? && part && quantity_delta.to_d.positive?
+    return if organization.bag_available_for?(storage_location, part)
 
-    holder = PartStorage.where(storage_location: storage_location).where("quantity > 0").where.not(part_id: part_id).first&.part ||
-      storage_location.bag_occupant
+    holder = organization.bag_holder_other_than(storage_location, part) || storage_location.bag_occupant
     errors.add(:storage_location, :bag_held_by, code: storage_location.code, part: holder&.name.to_s)
   end
 
   # Numbered bags: stock put in a bag makes it the part's bag when the part has
   # none, or has left its own bag empty (its units now live here). Whoever
-  # last held this bag, emptied out of it, gives it up.
+  # last held this bag, emptied out of it, gives it up either way, so the bag
+  # never points at a part that isn't in it.
   def part_follows_its_stock_into_bag
     return unless storage_location.bag? && organization.bags_enabled?
     return if part.bag_id == storage_location_id
-    return if part.bag_id && PartStorage.where(part_id: part_id, storage_location_id: part.bag_id).where("quantity > 0").exists?
 
     previous = storage_location.bag_occupant
     if previous && previous.id != part_id
       PartStorage.where(part: previous, storage_location: storage_location, quantity: 0).delete_all
       previous.release_bag!
     end
+    return if part.bag_id && PartStorage.where(part_id: part_id, storage_location_id: part.bag_id).where("quantity > 0").exists?
+
     part.update_columns(bag_id: storage_location_id, bag_assigned_at: created_at)
   end
 

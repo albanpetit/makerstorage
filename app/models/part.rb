@@ -325,8 +325,9 @@ class Part < ApplicationRecord
   end
 
   # The bag the part is in right now: its bag while its stock is there, or
-  # while the bag waits for its first units. nil once it was emptied out of
-  # it (the bag is free again, see Organization#free_bags).
+  # while the bag waits for its first units, or while units lent from it are
+  # still out. nil once it was emptied out of it (the bag is free again, see
+  # Organization#free_bags).
   def stock_rows
     part_storages.loaded? ? part_storages.to_a : part_storages.includes(:storage_location).to_a
   end
@@ -336,7 +337,8 @@ class Part < ApplicationRecord
     return if bag.nil?
     return bag if bag_unstocked?
 
-    bag if part_storages.where(storage_location_id: bag_id).where("quantity > 0").exists?
+    bag if part_storages.where(storage_location_id: bag_id).where("quantity > 0").exists? ||
+      loan_lines.outstanding.where(storage_location_id: bag_id).exists?
   end
 
   # Gives the part's bag back (numbered bags): the part keeps its stock

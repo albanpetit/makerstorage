@@ -203,6 +203,19 @@ class PartsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("flash.parts.part_deleted_with_history"), flash[:notice]
   end
 
+  test "destroy with with_history=0 is a plain delete" do
+    user = create_user
+    org = user.organizations.first
+    location = create_storage_location(organization: org)
+    part = create_part(organization: org)
+    StockMovement.create!(organization: org, part: part, storage_location: location, user: user, movement_type: "in", quantity_delta: 1)
+
+    sign_in user
+    assert_no_difference -> { Part.count } do
+      delete part_path(part), params: { with_history: "0" }
+    end
+  end
+
   test "destroy with_history is admin-only" do
     owner = create_user
     org = owner.organizations.first
