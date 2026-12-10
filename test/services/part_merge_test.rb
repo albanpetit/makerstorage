@@ -288,11 +288,23 @@ class PartMergeTest < ActiveSupport::TestCase
     merge!(keep, duplicate)
 
     keep.reload
-    assert_equal bag, keep.bag
+    assert_equal bag, keep.current_bag
     assert_equal 4, keep.part_storages.find_by(storage_location: bag).quantity
   end
 
-  test "modular storage: stock in the duplicate's bag moves into the kept part's bag" do
+  test "modular storage: the kept part takes a duplicate's reservation when it is in no bag" do
+    @org.update!(bags_enabled: true)
+    box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
+    bag = box.add_bags!(1).first
+    keep = create_part(organization: @org, category: @category, skip_bag_claim: true)
+    duplicate = create_part(organization: @org, category: @category, bag: bag)
+
+    merge!(keep, duplicate)
+
+    assert_equal bag, keep.reload.bag
+  end
+
+  test "modular storage: stock stays in the duplicate's bag, which the kept part now fills too" do
     @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     bag, other_bag = box.add_bags!(2)
@@ -304,11 +316,10 @@ class PartMergeTest < ActiveSupport::TestCase
     merge!(keep, duplicate)
 
     keep.reload
-    assert_equal bag, keep.bag
-    assert_equal 7, keep.part_storages.find_by(storage_location: bag).quantity
-    assert_equal 0, keep.part_storages.find_by(storage_location: other_bag).quantity
-    assert_nil other_bag.reload.bag_occupant
+    assert_equal 1, keep.part_storages.find_by(storage_location: bag).quantity
+    assert_equal 6, keep.part_storages.find_by(storage_location: other_bag).quantity
+    assert_equal({ bag.id => keep, other_bag.id => keep }, @org.bag_takers)
     assert_ledger_matches(keep)
-    assert_equal 2, keep.stock_movements.where("reason LIKE ?", "Merged duplicate%").where(transfer: true).count
+    assert_equal 0, keep.stock_movements.where("reason LIKE ?", "Merged duplicate%").count
   end
 end

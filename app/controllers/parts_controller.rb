@@ -87,12 +87,13 @@ class PartsController < ApplicationController
           .order(created_at: :desc)
           .limit(10)
 
+        current_bag_id = @part.current_bag&.id
         render json: {
           part: serialize_part_full(@part),
-          # The part's own bag, then the fullest zone, first: the stock form
+          # The bag the part is in, then the fullest zone, first: the stock form
           # preselects the first one, never a bag another part holds.
           storages: @part.listed_part_storages
-            .sort_by { |ps| [ ps.storage_location_id == @part.bag_id ? 0 : 1, -ps.quantity, ps.id ] }
+            .sort_by { |ps| [ ps.storage_location_id == current_bag_id ? 0 : 1, -ps.quantity, ps.id ] }
             .map { |ps| serialize_part_storage(ps, location_paths) },
           movements: movements.map { |movement| serialize_part_movement(movement) },
           reservations: serialize_part_reservations(@part),
@@ -253,17 +254,24 @@ class PartsController < ApplicationController
     # On a saved part, assigning tag_ids writes the tag links immediately; run the
     # whole edit in one transaction so a rejected edit doesn't keep them.
     saved = ActiveRecord::Base.transaction do
-      @part.assign_attributes(part_params)
+      # The form shows the bag the part is in (Part#current_bag): sending it
+      # back unchanged changes nothing; another bag moves the part there.
+      previous_bag = @part.current_bag if bags_enabled?
+      attributes = part_params
+      attributes.delete(:bag_id) if attributes.key?(:bag_id) && attributes[:bag_id].to_s == previous_bag&.id.to_s
+      @part.assign_attributes(attributes)
       raise ActiveRecord::Rollback unless take_new_bag(@part)
 
-      previous_bag = @part.bag_id_changed? ? current_organization.storage_locations.find_by(id: @part.bag_id_in_database) : nil
-      stray_bags = @part.bag_id_changed? ? stray_bags_of(@part) : []
+      target_bag = @part.bag if @part.bag_id_changed?
+      stray_bags = target_bag ? stray_bags_of(@part) : []
+      # "Store a part here" on a scanned bag it's already in: gather there.
+      gather_bag = target_bag || (previous_bag if params[:gather_stock].present?)
       # Only from a fresh catalog lookup; a plain edit doesn't send it, so an
       # existing hotlinked image is preserved.
       @part.image_source_url = Part.supplier_image_url(params[:image_url]) if params[:image_url].present?
       @part.save || raise(ActiveRecord::Rollback)
-      [ previous_bag, *stray_bags ].compact.each { |bag| move_stock_to_new_bag(@part, bag) } if @part.bag
-      gather_stock_into_bag(@part) if @part.bag && params[:gather_stock].present?
+      [ previous_bag, *stray_bags ].compact.uniq.each { |bag| move_stock_to_new_bag(@part, bag, target_bag) } if target_bag
+      gather_stock_into_bag(@part, gather_bag) if gather_bag && params[:gather_stock].present?
       true
     rescue ActiveRecord::RecordInvalid => e
       @part.errors.add(:bag, e.record.errors.full_messages.to_sentence)
@@ -272,7 +280,8 @@ class PartsController < ApplicationController
 
     if saved && params[:return_to] == "scan"
       # "Store a part here" on a scanned bag: back to the scanner, on the bag.
-      redirect_to scan_path(code: @part.bag&.code.presence || "part:#{@part.id}"), notice: t("flash.parts.part_stored_in_bag", reference: @part.reference, bag: @part.bag&.code.to_s)
+      bag = @part.current_bag
+      redirect_to scan_path(code: bag&.code.presence || "part:#{@part.id}"), notice: t("flash.parts.part_stored_in_bag", reference: @part.reference, bag: bag&.code.to_s)
     elsif !saved && params[:return_to] == "scan"
       redirect_back_or_to scan_path, alert: @part.errors.full_messages.to_sentence
     elsif saved
@@ -624,36 +633,37 @@ class PartsController < ApplicationController
 
   # Numbered bags: a part moved to another bag takes the stock it held in
   # its old one along, through the ledger.
-  def move_stock_to_new_bag(part, previous_bag)
+  def move_stock_to_new_bag(part, previous_bag, bag)
+    return if previous_bag == bag
+
     quantity = PartStorage.find_by(part: part, storage_location: previous_bag)&.quantity || 0
     return unless quantity.positive?
 
     current_organization.stock_movements.create!(
       part: part, storage_location: previous_bag, user: current_user,
-      movement_type: "out", quantity_delta: -quantity, reason: "Moved to bag #{part.bag.code}", transfer: true
+      movement_type: "out", quantity_delta: -quantity, reason: "Moved to bag #{bag.code}", transfer: true
     )
     current_organization.stock_movements.create!(
-      part: part, storage_location: part.bag, user: current_user,
+      part: part, storage_location: bag, user: current_user,
       movement_type: "in", quantity_delta: quantity, reason: "Moved from #{"bag " if previous_bag.bag?}#{previous_bag.code.presence || previous_bag.name}", transfer: true
     )
   end
 
   # "Store a part here" on a scanned bag: the part physically goes into its
   # bag, so the stock it has anywhere else follows it there.
-  def gather_stock_into_bag(part)
-    part.part_storages.where("quantity > 0").where.not(storage_location_id: part.bag_id).includes(:storage_location).each do |storage|
-      move_stock_to_new_bag(part, storage.storage_location)
+  def gather_stock_into_bag(part, bag)
+    part.part_storages.where("quantity > 0").where.not(storage_location_id: bag.id).includes(:storage_location).each do |storage|
+      move_stock_to_new_bag(part, storage.storage_location, bag)
     end
   end
 
-  # Numbered bags: the bags another part holds where this part still has
-  # stock (put there by mistake). Picking a bag of its own for the part takes
-  # that stock along, so a shared bag goes back to holding one component.
+  # Numbered bags: the bags another part takes where this part still has
+  # stock (put there by mistake). Picking a bag for the part takes that stock
+  # along, so a shared bag goes back to holding one component.
   def stray_bags_of(part)
     current_organization.storage_locations.bags
-      .where(id: part.part_storages.where("quantity > 0").select(:storage_location_id))
-      .where(id: current_organization.parts.where.not(id: part.id).where.not(bag_id: nil).select(:bag_id))
-      .to_a
+      .where(id: part.part_storages.where("quantity > 0").select(:storage_location_id)).to_a
+      .select { |bag| current_organization.bag_taker(bag, except: part) }
   end
 
   def bags_enabled?
@@ -667,7 +677,10 @@ class PartsController < ApplicationController
     return unless bags_enabled?
 
     bags = current_organization.free_bags(for_part: part).select(:id, :code).to_a
-    bags.unshift(part.bag) if part&.bag && bags.none? { |bag| bag.id == part.bag_id }
+    current = part&.current_bag
+    if current && bags.none? { |bag| bag.id == current.id } && current_organization.bag_available_for?(current, part)
+      bags.unshift(current)
+    end
     bags.map { |bag| { id: bag.id, code: bag.code } }
   end
 
@@ -911,9 +924,10 @@ class PartsController < ApplicationController
       kicad_footprint: part.kicad_footprint,
       category_id: part.category_id,
       footprint_id: part.footprint_id,
-      bag_id: part.bag_id,
-      # Modular storage: the bag the part sits in now (nil once emptied).
-      bag_code: part.current_bag&.code,
+      # Modular storage: the bag the part is in, read from its stock (else the
+      # one reserved for it); nil once emptied.
+      bag_id: (bag = part.current_bag)&.id,
+      bag_code: bag&.code,
       tag_ids: part.tag_ids,
       tags: part.tags.map { |tag| { id: tag.id, name: tag.name, color: tag.color } },
       part_suppliers: part.part_suppliers.includes(:supplier).map { |ps| serialize_part_supplier(ps) },

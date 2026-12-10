@@ -211,7 +211,7 @@ class OrderLinesControllerTest < ActionDispatch::IntegrationTest
     assert line.fully_allocated?
   end
 
-  test "update sends a part to the bag its line now goes to, freeing the bag it never used" do
+  test "a part's reserved bag is freed once its line is received in another bag" do
     @org.update!(bags_enabled: true)
     rack_b = create_storage_location(organization: @org, name: "Rack B", location_type: "box", code: "B")
     rack_c = create_storage_location(organization: @org, name: "Rack C", location_type: "box", code: "C")
@@ -227,11 +227,13 @@ class OrderLinesControllerTest < ActionDispatch::IntegrationTest
       order_line: { allocations: [ { storage_location_id: new_bag.id, quantity: 10 } ] }
     }
 
-    assert_equal [ new_bag, ipn ], [ @part.reload.bag, @part.ipn ]
-    assert_includes @org.free_bags, old_bag
+    # Still set aside until the delivery; the new bag is planned for the part.
+    assert_equal old_bag, @part.reload.bag
+    assert_not_includes @org.free_bags, new_bag
     @order.update!(status: "shipped")
     @order.reload.advance!(user: @user)
     assert_equal 10, PartStorage.find_by(part: @part, storage_location: new_bag).quantity
+    assert_equal [ new_bag, ipn ], [ @part.reload.current_bag, @part.ipn ]
     assert_includes @org.free_bags, old_bag
   end
 

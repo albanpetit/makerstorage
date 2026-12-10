@@ -25,11 +25,10 @@ class OrderLineAllocation < ApplicationRecord
   def bag_must_be_free_for_part
     return unless part && storage_location&.bag? && storage_location.organization_id == part.organization_id
 
-    organization = part.organization
-    return if organization.bag_available_for?(storage_location, part)
+    return unless part.organization.bags_enabled?
 
-    holder = organization.bag_holder_other_than(storage_location, part) || storage_location.bag_occupant
-    errors.add(:storage_location, :bag_held_by, code: storage_location.code, part: holder&.name.to_s)
+    holder = part.organization.bag_taker(storage_location, except: part)
+    errors.add(:storage_location, :bag_held_by, code: storage_location.code, part: holder.name) if holder
   end
 
   def storage_location_must_belong_to_same_organization

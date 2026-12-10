@@ -186,7 +186,7 @@ class Order < ApplicationRecord
   #
   # With +new_bags_in+ (a coded box, "New bags" on the order page), a line
   # whose part has no bag yet gets a new bag at the end of that box instead:
-  # the part takes it (numbered bags, Part#claim_bag) and the line is stored
+  # the part reserves it (numbered bags, Part#claim_bag) and the line is stored
   # there. All or nothing.
   #
   # Returns { assigned:, created:, kept:, without_bag: } line counts.
@@ -234,21 +234,18 @@ class Order < ApplicationRecord
 
   # Each line (in order) with the bag its part's units belong in, or nil.
   def bag_plan_lines
-    order_lines.order(:id).includes(:allocations, part: [ :bag, { part_storages: { storage_location: :bag_occupant } } ])
+    order_lines.order(:id).includes(:allocations, part: { part_storages: :storage_location })
       .map { |line| [ line, stocked_bag_for(line.part) ] }
   end
 
-  # The bag a part's received units belong in: its own bag (numbered bags),
-  # else the bag where it has the most stock. Bags another part holds are left
-  # out, since stock can't go in there.
+  # The bag a part's received units belong in: the bag holding most of its
+  # stock, else the one its lent units come from, else the one reserved for it
+  # (Part#current_bag), skipping bags another part takes too (stock put there
+  # by mistake), since stock can't go in there.
   def stocked_bag_for(part)
-    return part.bag if part.bag
-
-    part.part_storages
-      .select { |storage| storage.quantity.positive? && storage.storage_location.bag? }
-      .reject { |storage| (occupant = storage.storage_location.bag_occupant) && occupant.id != part.id }
-      .max_by { |storage| [ storage.quantity, -storage.id ] }
-      &.storage_location
+    stocked = part.part_storages.select { |storage| storage.quantity.positive? && storage.storage_location.bag? }
+      .sort_by { |storage| [ -storage.quantity, storage.id ] }.map(&:storage_location)
+    [ *stocked, part.current_bag ].compact.uniq.find { |bag| organization.bag_available_for?(bag, part) }
   end
 
   def credit_stock(part, location, quantity, user)

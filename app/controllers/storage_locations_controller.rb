@@ -13,11 +13,10 @@ class StorageLocationsController < ApplicationController
   def index
     locations = current_organization.storage_locations.alphabetical.to_a
     counts = zone_stock_counts
-    @bag_occupants = current_organization.parts.where.not(bag_id: nil).pluck(:bag_id, :name, :value)
-      .to_h { |bag_id, name, value| [ bag_id, [ value, name ].compact_blank.join(" · ") ] }
-    # Bags a new part would take (no holder, or a holder emptied out of it),
-    # so the page shows an emptied bag as free like the rest of the app does.
-    @free_bag_ids = current_organization.free_bags.pluck(:id).to_set
+    # Numbered bags: what takes each bag (its stock, lent units, a reservation
+    # or an open order), read from the bags themselves; any other bag is free.
+    @bag_occupants = current_organization.bag_takers
+      .transform_values { |part| [ part.value, part.name ].compact_blank.join(" · ") }
     # Numbered bags: the code each coded box's next bag gets, so the
     # move dialog's zone picker can offer "New bag".
     @next_bag_codes = current_organization.bags_enabled? ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
@@ -179,23 +178,20 @@ class StorageLocationsController < ApplicationController
       position: location.position,
       refs: counts ? counts[0] : 0,
       units: counts ? Quantity.normalize(counts[1]) : 0,
-      # Numbered bags: what the part holding this bag is ("10K · Resistor").
+      # Numbered bags: what takes this bag ("10K · Resistor").
       occupant: location.bag? ? @bag_occupants&.dig(location.id) : nil,
-      # A bag a new part would take (`Organization#free_bags`), even when its
-      # last part still holds it until then; nil for other zones.
-      free: location.bag? ? @free_bag_ids.include?(location.id) : nil
+      # A bag nothing takes (`Organization#free_bags`); nil for other zones.
+      free: location.bag? && @bag_occupants ? !@bag_occupants.key?(location.id) : nil
     }
     next_bag_code = @next_bag_codes&.dig(location.id)
     next_bag_code ? row.merge(next_bag_code: next_bag_code) : row
   end
 
-  # An emptied row stays listed under its zone, except in a bag another part
-  # holds: that one was stray stock moved out, and the bag holds one component.
+  # An emptied row stays listed under its zone, except in a bag: an emptied
+  # bag is free, and holds one component at a time.
   def listed_part_storages
-    stray = PartStorage.where(quantity: 0)
-      .joins("INNER JOIN parts holders ON holders.bag_id = part_storages.storage_location_id AND holders.id <> part_storages.part_id")
     PartStorage.joins(:storage_location).where(storage_locations: { organization_id: current_organization.id })
-      .where.not(id: stray.select(:id))
+      .where.not("part_storages.quantity = 0 AND storage_locations.location_type = 'bag'")
   end
 
   # { zone id => [stock rows, units] }, in one query.

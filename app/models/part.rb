@@ -6,10 +6,11 @@ class Part < ApplicationRecord
   belongs_to :organization
   belongs_to :category
   belongs_to :footprint, optional: true
-  # Numbered bags (`Organization#bags_enabled`): the bag (a "bag" storage zone)
-  # this part is kept in, or set aside for it until its stock arrives. Has
-  # nothing to do with the IPN. See #claim_bag.
-  belongs_to :bag, class_name: "StorageLocation", optional: true, inverse_of: :bag_occupant
+  # Numbered bags (`Organization#bags_enabled`): an empty bag set aside for
+  # this part until its first units arrive (cleared then, see
+  # StockMovement#clear_bag_reservation). Where the part is kept is read from
+  # its stock (#current_bag), never from this. Nothing to do with the IPN.
+  belongs_to :bag, class_name: "StorageLocation", optional: true, inverse_of: :reserved_for
 
   has_many :part_storages, dependent: :destroy
   has_many :storage_locations, through: :part_storages
@@ -91,7 +92,7 @@ class Part < ApplicationRecord
   # Assign the internal part number from the org's IPN config once the part is
   # actually being persisted (see #assign_ipn).
   before_create :assign_ipn
-  # Numbered bags: take the requested bag, or the first free one for a new
+  # Numbered bags: reserve the requested bag, or the first free one for a new
   # part. Before save so it also covers edits.
   before_save :claim_bag
   # Keeps the Tolerance / Voltage / Power fields and the Value in step with
@@ -218,13 +219,14 @@ class Part < ApplicationRecord
   end
 
   # Where stock with no explicit target zone lands (e.g. an order line received
-  # without a storage split): the part's bag, else the first zone the part was
+  # without a storage split): the bag it is in or waits for, else the first zone the part was
   # ever stocked in, skipping bags it left empty (free for another part). Ordered
   # by id: an unordered `storage_locations.first` would let the database pick a
   # different zone from one receipt to the next. Uses preloaded part_storages
   # when present.
   def fallback_storage_location
-    return current_bag if current_bag
+    bag = current_bag if organization.bags_enabled?
+    return bag if bag
 
     storages = stock_rows.sort_by(&:id)
     (storages.find { |storage| !(storage.quantity.zero? && storage.storage_location.bag?) } ||
@@ -314,35 +316,23 @@ class Part < ApplicationRecord
     update_column(:unit_price, price)
   end
 
-  # Numbered bags: whether the part took its bag but none of its units
-  # ever went in (no stock there, no movement there since it took it) — a bag
-  # set aside, e.g. by "New bags" on an order, waiting for the delivery.
-  def bag_unstocked?
-    return false if bag_id.nil?
-
-    !part_storages.where(storage_location_id: bag_id).where("quantity > 0").exists? &&
-      !stock_movements.where(storage_location_id: bag_id).where("created_at >= ?", bag_assigned_at || Time.at(0)).exists?
-  end
-
-  # The bag the part is in right now: its bag while its stock is there, or
-  # while the bag waits for its first units, or while units lent from it are
-  # still out. nil once it was emptied out of it (the bag is free again, see
-  # Organization#free_bags).
   def stock_rows
     part_storages.loaded? ? part_storages.to_a : part_storages.includes(:storage_location).to_a
   end
   private :stock_rows
 
+  # Numbered bags: the bag the part is in, read from what the bags hold: the
+  # one with most of its stock, else one its lent units came from and will go
+  # back to, else the empty bag reserved for it. nil when none.
   def current_bag
-    return if bag.nil?
-    return bag if bag_unstocked?
-
-    bag if part_storages.where(storage_location_id: bag_id).where("quantity > 0").exists? ||
-      loan_lines.outstanding.where(storage_location_id: bag_id).exists?
+    stocked = stock_rows.select { |storage| storage.quantity.positive? && storage.storage_location.bag? }
+      .min_by { |storage| [ -storage.quantity, storage.id ] }&.storage_location
+    stocked ||
+      loan_lines.outstanding.joins(:storage_location).where(storage_locations: { location_type: "bag" }).order(:id).first&.storage_location ||
+      bag
   end
 
-  # Gives the part's bag back (numbered bags): the part keeps its stock
-  # records and its IPN, and no longer points at the bag.
+  # Drops the part's bag reservation (numbered bags). Its stock and IPN stay.
   def release_bag!
     return if bag_id.nil?
 
@@ -589,10 +579,8 @@ class Part < ApplicationRecord
     end
   end
 
-  # With numbered bags on, a new part takes the first free bag (none free: the
-  # part is created without one). A previous occupant that emptied the bag
-  # gives it up (its leftover empty stock row in the bag is dropped). The IPN
-  # is left alone.
+  # With numbered bags on, a new part reserves the first free bag (none free:
+  # the part is created without one). The IPN is left alone.
   #
   # Runs under the organization's row lock so two parts created at once can't
   # draw the same free bag.
@@ -604,25 +592,14 @@ class Part < ApplicationRecord
 
     organization.with_lock do
       self.bag = organization.free_bags.first if auto
-      next unless will_save_change_to_bag_id?
-
-      if bag
-        previous = organization.parts.where(bag_id: bag_id).where.not(id: id).first
-        if previous
-          PartStorage.where(part: previous, storage_location: bag, quantity: 0).delete_all
-          previous.release_bag!
-        end
-        self.bag_assigned_at = Time.current
-      else
-        self.bag_assigned_at = nil
-      end
+      self.bag_assigned_at = (Time.current if bag) if will_save_change_to_bag_id?
     end
   end
 
   def bag_must_be_free
     if bag.nil? || bag.organization_id != organization_id || !bag.bag?
       errors.add(:bag, :bag_other_organization)
-    elsif organization && !organization.free_bags(for_part: self).exists?(id: bag.id)
+    elsif organization&.bag_taker(bag, except: self)
       errors.add(:bag, :bag_taken, code: bag.code)
     end
   end

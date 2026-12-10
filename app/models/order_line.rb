@@ -29,23 +29,6 @@ class OrderLine < ApplicationRecord
 
   # Methods
 
-  # Numbered bags: once the line's units are sent to another bag than the one
-  # its part took (by "New bags", say) before any of them went in, the part
-  # follows its units: it takes that bag and gives the empty one back, so the old bag is free again. Only when the
-  # whole line goes to one bag the part can take; a split over several zones,
-  # or a zone that isn't a free bag, leaves the part's bag alone.
-  def follow_allocated_bag!
-    return unless part.organization.bags_enabled? && part.bag_unstocked?
-
-    zones = allocations.reload.map(&:storage_location).uniq
-    return unless zones.size == 1
-
-    target = zones.first
-    return if !target.bag? || target.id == part.bag_id
-
-    part.update(bag: target)
-  end
-
   def remaining_quantity
     [ Quantity.sum(quantity, -received_quantity.to_d), 0 ].max
   end

@@ -34,7 +34,7 @@ class StockMovement < ApplicationRecord
 
   # Callbacks
   before_create :apply_to_part_storage
-  after_create :part_follows_its_stock_into_bag, if: -> { quantity_delta.to_f.positive? }
+  after_create :clear_bag_reservation, if: -> { quantity_delta.to_f.positive? }
 
   # Methods
   def in?
@@ -111,34 +111,22 @@ class StockMovement < ApplicationRecord
   end
 
   # Numbered bags keep one component per bag: stock can't go into a bag that
-  # holds another part's stock, or that is set aside for another part still
-  # waiting for its delivery, or that an open order will fill for another
-  # part. A bag its last part was emptied out of is free. Only stock going in
+  # another part takes (Organization#bag_taker: its stock is there, its lent
+  # units come back there, it reserved it, or an open order will put it
+  # there). A bag its last part was emptied out of is free. Only stock going in
   # is checked, so units put in the wrong bag can always be taken out.
   def bag_must_not_hold_another_part
     return unless storage_location&.bag? && organization&.bags_enabled? && part && quantity_delta.to_d.positive?
-    return if organization.bag_available_for?(storage_location, part)
 
-    holder = organization.bag_holder_other_than(storage_location, part) || storage_location.bag_occupant
-    errors.add(:storage_location, :bag_held_by, code: storage_location.code, part: holder&.name.to_s)
+    holder = organization.bag_taker(storage_location, except: part)
+    errors.add(:storage_location, :bag_held_by, code: storage_location.code, part: holder.name) if holder
   end
 
-  # Numbered bags: stock put in a bag makes it the part's bag when the part has
-  # none, or has left its own bag empty (its units now live here). Whoever
-  # last held this bag, emptied out of it, gives it up either way, so the bag
-  # never points at a part that isn't in it.
-  def part_follows_its_stock_into_bag
-    return unless storage_location.bag? && organization.bags_enabled?
-    return if part.bag_id == storage_location_id
-
-    previous = storage_location.bag_occupant
-    if previous && previous.id != part_id
-      PartStorage.where(part: previous, storage_location: storage_location, quantity: 0).delete_all
-      previous.release_bag!
-    end
-    return if part.bag_id && PartStorage.where(part_id: part_id, storage_location_id: part.bag_id).where("quantity > 0").exists?
-
-    part.update_columns(bag_id: storage_location_id, bag_assigned_at: created_at)
+  # Numbered bags: a part's reservation (an empty bag set aside for its first
+  # units) ends once stock arrives, wherever it goes. In that bag, the stock
+  # itself holds it now; elsewhere, the bag is free again.
+  def clear_bag_reservation
+    part.release_bag! if part.bag_id
   end
 
   # Fast, friendly pre-check so `valid?` and the common overdraw case report the
