@@ -155,7 +155,7 @@ class McpServerWriteToolsTest < ActiveSupport::TestCase
     bag = box.add_bags!(2).last
 
     data = call("create_part", "name" => "Capacitor 100n", "category" => "Resistors", "initial_quantity" => 10, "location_id" => bag.id)
-    assert_equal bag, @org.parts.find(data[:id]).bag
+    assert_equal bag, @org.parts.find(data[:id]).current_bag
     assert_match(/\AMS-/, data[:ipn])
   end
 

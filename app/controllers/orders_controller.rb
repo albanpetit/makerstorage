@@ -198,7 +198,6 @@ class OrdersController < ApplicationController
       @order.order_lines.each do |line|
         line.allocations.destroy_all
         line.allocations.create!(storage_location: location, quantity: line.quantity)
-        line.follow_allocated_bag!
       end
     end
 

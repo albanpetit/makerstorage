@@ -59,7 +59,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     part = Part.find_by!(name: "Resistor 10k")
     assert_equal "MS-00001", part.ipn
-    assert_equal bag, part.bag
+    assert_equal bag, part.current_bag
     assert_equal 12, PartStorage.find_by!(part: part, storage_location: bag).quantity
   end
 
@@ -70,7 +70,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     post parts_path, params: { part: { name: "Resistor 10k", category_id: @category.id }, initial_quantity: "12", initial_location_id: shelf.id }
 
     part = Part.find_by!(name: "Resistor 10k")
-    assert_nil part.bag
+    assert_nil part.current_bag
     assert_equal "MS-00001", part.ipn
     assert_equal [ bag ], @org.free_bags.to_a
   end
@@ -81,7 +81,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     post parts_path, params: { part: { name: "Resistor 10k", category_id: @category.id }, initial_quantity: "12", initial_location_id: second.id }
 
     part = Part.find_by!(name: "Resistor 10k")
-    assert_equal second, part.bag
+    assert_equal second, part.current_bag
     assert_equal 12, PartStorage.find_by!(part: part, storage_location: second).quantity
   end
 
@@ -97,10 +97,10 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     perform_enqueued_jobs { post import_parts_path, params: { file: csv_upload(csv) } }
 
-    assert_nil Part.find_by!(name: "Resistor 10k").bag
-    assert_nil Part.find_by!(name: "Diode").bag
+    assert_nil Part.find_by!(name: "Resistor 10k").current_bag
+    assert_nil Part.find_by!(name: "Diode").current_bag
     cap = Part.find_by!(name: "Cap 100n")
-    assert_equal bag2, cap.bag
+    assert_equal bag2, cap.current_bag
     assert_equal 10, PartStorage.find_by!(part: cap, storage_location: bag2).quantity
     assert_equal [ bag1 ], @org.free_bags.to_a
   end
@@ -116,7 +116,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     perform_enqueued_jobs { post import_parts_path, params: { file: csv_upload(csv) } }
 
     assert_nil Part.find_by(name: "Cap 100n")
-    assert_equal bag, holder.reload.bag
+    assert_equal bag, holder.reload.current_bag
     assert_not PartStorage.where(storage_location: bag).where("quantity > 0").exists?
   end
 
@@ -126,7 +126,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     post parts_path, params: { part: { name: "Cap 100n", category_id: @category.id, bag_id: second.id, ipn: "X-1" } }
 
     part = Part.find_by!(name: "Cap 100n")
-    assert_equal [ second, "X-1" ], [ part.bag, part.ipn ]
+    assert_equal [ second, "X-1" ], [ part.current_bag, part.ipn ]
   end
 
   test "update moves a part to another bag along with its stock" do
@@ -136,7 +136,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     patch part_path(part), params: { part: { bag_id: bag2.id } }
 
-    assert_equal [ bag2, "MS-00001" ], [ part.reload.bag, part.ipn ]
+    assert_equal [ bag2, "MS-00001" ], [ part.reload.current_bag, part.ipn ]
     assert_equal 0, PartStorage.find_by!(part: part, storage_location: bag1).quantity
     assert_equal 7, PartStorage.find_by!(part: part, storage_location: bag2).quantity
     assert_equal [ false, true, true ], part.stock_movements.order(:id).map(&:transfer), "the bag change is a move, not a use"
@@ -151,7 +151,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     patch part_path(part), params: { part: { bag_id: bag.id }, return_to: "scan", gather_stock: "1" }
 
     assert_redirected_to scan_path(code: "A-1")
-    assert_equal bag, part.reload.bag
+    assert_equal bag, part.reload.current_bag
     assert_equal 0, PartStorage.find_by!(part: part, storage_location: shelf).quantity
     assert_equal 9, PartStorage.find_by!(part: part, storage_location: bag).quantity
     assert part.stock_movements.where.not(id: part.stock_movements.minimum(:id)).all?(&:transfer)
@@ -165,7 +165,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     patch part_path(part), params: { part: { bag_id: bag.id }, return_to: "scan", gather_stock: "1" }, headers: { "HTTP_REFERER" => scan_url(code: "A-1") }
 
     assert_redirected_to scan_url(code: "A-1")
-    assert_nil part.reload.bag
+    assert_nil part.reload.current_bag
     assert flash[:alert].present?
   end
 
@@ -235,14 +235,14 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     patch part_path(stray), params: { part: { bag_id: bag2.id } }
 
-    assert_equal bag2, stray.reload.bag
+    assert_equal bag2, stray.reload.current_bag
     assert_equal 0, PartStorage.find_by!(part: stray, storage_location: bag1).quantity
     assert_equal 3, PartStorage.find_by!(part: stray, storage_location: bag2).quantity
     assert_equal 5, PartStorage.find_by!(part: holder, storage_location: bag1).quantity
-    assert_equal bag1, holder.reload.bag
+    assert_equal bag1, holder.reload.current_bag
   end
 
-  test "the zones page drops an emptied row of a part that isn't the bag's holder" do
+  test "the zones page drops emptied rows in bags" do
     bag1, bag2 = @box.add_bags!(2)
     holder = create_part(organization: @org, category: @category)
     stray = create_part(organization: @org, category: @category, skip_bag_claim: true)
@@ -253,10 +253,10 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     get storage_locations_path(stock_zone: bag1.id)
     assert_equal [ holder.id ], inertia_props["zone_stock"]["entries"].map { |row| row["part"]["id"] }
     counts = inertia_props["storage_locations"].to_h { |zone| [ zone["id"], zone["refs"] ] }
-    assert_equal [ 1, 1 ], [ counts[bag1.id], counts[bag2.id] ]
+    assert_equal [ 1, 0 ], [ counts[bag1.id], counts[bag2.id] ]
 
     get storage_locations_path(stock_zone: bag2.id)
-    assert_equal [ stray.id ], inertia_props["zone_stock"]["entries"].map { |row| row["part"]["id"] }
+    assert_empty inertia_props["zone_stock"]["entries"]
   end
 
   test "the part detail lists the part's own bag first" do
@@ -300,7 +300,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     patch part_path(part), params: { part: { bag_id: bag1.id } }
 
-    assert_equal bag1, part.reload.bag
+    assert_equal bag1, part.reload.current_bag
     assert_equal 4, PartStorage.find_by!(part: part, storage_location: bag1).quantity
   end
 
@@ -311,7 +311,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     patch part_path(part), params: { part: { bag_id: bag2.id } }
 
-    assert_equal bag1, part.reload.bag
+    assert_equal bag1, part.reload.current_bag
   end
 
   test "bag_id is ignored without modular storage" do
@@ -320,7 +320,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     post parts_path, params: { part: { name: "Diode", category_id: @category.id, bag_id: bag.id } }
 
-    assert_nil Part.find_by!(name: "Diode").bag
+    assert_nil Part.find_by!(name: "Diode").current_bag
   end
 
   test "the parts list and detail offer the free bags plus the part's own" do
@@ -360,9 +360,9 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     end
 
     part = Part.find_by!(name: "Cap 100n")
-    assert_equal "A-2", part.bag.code
-    assert_equal @box, part.bag.parent
-    assert_equal 5, PartStorage.find_by!(part: part, storage_location: part.bag).quantity
+    assert_equal "A-2", part.current_bag.code
+    assert_equal @box, part.current_bag.parent
+    assert_equal 5, PartStorage.find_by!(part: part, storage_location: part.current_bag).quantity
   end
 
   test "a refused new part leaves no new bag behind" do
@@ -390,9 +390,9 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     patch part_path(part), params: { part: { bag_id: "", new_bag_box_id: @box.id } }
 
     part.reload
-    assert_equal "A-2", part.bag.code
+    assert_equal "A-2", part.current_bag.code
     assert_equal 0, PartStorage.find_by!(part: part, storage_location: bag).quantity
-    assert_equal 4, PartStorage.find_by!(part: part, storage_location: part.bag).quantity
+    assert_equal 4, PartStorage.find_by!(part: part, storage_location: part.current_bag).quantity
   end
 
   test "new_bag_box_id is ignored without modular storage" do
@@ -401,7 +401,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_no_difference -> { StorageLocation.count } do
       post parts_path, params: { part: { name: "Diode", category_id: @category.id, new_bag_box_id: @box.id } }
     end
-    assert_nil Part.find_by!(name: "Diode").bag
+    assert_nil Part.find_by!(name: "Diode").current_bag
   end
 
   test "renaming a box onto another zone's code is an error, not a crash" do
@@ -458,7 +458,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     post reassign_ipns_settings_path
 
-    assert_equal [ "MS-00001", bag ], [ part.reload.ipn, part.bag ]
+    assert_equal [ "MS-00001", bag ], [ part.reload.ipn, part.current_bag ]
   end
 
   private

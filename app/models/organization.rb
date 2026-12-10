@@ -217,68 +217,56 @@ class Organization < ApplicationRecord
   # Methods - Bags
   #
   # With `bags_enabled`, a coded box holds numbered bags ("A-3"), one component
-  # per bag: a new part takes the first free bag, and stock can't go into a bag
-  # another component fills or waits for. The part's IPN never depends on it.
+  # per bag. The part's IPN never depends on it.
   #
-  # The bags (storage zones of type "bag", numbered inside a coded box) a new
-  # part can take, in box then bag order: those no part holds, and those whose
-  # part has been emptied out of them since it took the bag (stock back to 0
-  # after at least one movement there). A part that took a bag but hasn't been
-  # stocked yet keeps it, unless its stock ended up in another bag instead
-  # (units sent elsewhere on receipt): that bag was left behind, empty. A bag
-  # still holding another part's stock is never free, whoever holds it:
-  # `for_part` is the part asking, whose own stock already sitting in a bag
-  # doesn't stop it from taking that bag. A part's bag stays held while some
-  # of it is out on loan from there, and a bag an open order will fill for
-  # another part (an allocation on a pending or shipped order) isn't free
-  # either.
-  def free_bags(for_part: nil)
-    held = parts.where.not(bag_id: nil).where(<<~SQL.squish)
-      EXISTS (SELECT 1 FROM part_storages ps
-              WHERE ps.part_id = parts.id AND ps.storage_location_id = parts.bag_id AND ps.quantity > 0)
-      OR (NOT EXISTS (SELECT 1 FROM stock_movements sm
-                      WHERE sm.part_id = parts.id AND sm.storage_location_id = parts.bag_id
-                        AND sm.created_at >= parts.bag_assigned_at)
-          AND NOT EXISTS (SELECT 1 FROM part_storages other
-                          INNER JOIN storage_locations other_bags ON other_bags.id = other.storage_location_id
-                          WHERE other.part_id = parts.id AND other.storage_location_id <> parts.bag_id
-                            AND other.quantity > 0 AND other_bags.location_type = 'bag'))
-      OR EXISTS (SELECT 1 FROM loan_lines ll
-                 WHERE ll.part_id = parts.id AND ll.storage_location_id = parts.bag_id
-                   AND ll.quantity > ll.returned_quantity + ll.lost_quantity)
-    SQL
-    planned = OrderLineAllocation.joins(order_line: :order)
-      .where(orders: { organization_id: id, status: Order::OPEN_STATUSES })
-      .where.not(order_lines: { part_id: for_part&.id })
+  # A bag belongs to what it holds, never to a pointer: it is taken by the part
+  # whose stock is in it, or whose units lent from it are still out, or that
+  # reserved it while waiting for its first units (`parts.bag_id`, set by a new
+  # part, "New bags" on an order or the part form, cleared as soon as that part
+  # receives stock), or that an open order (pending or shipped) will put in it.
+  # Any other bag is free.
+  BAG_CLAIMS = %i[stocked lent reserved planned].freeze
 
-    storage_locations.bags
+  # The bags (zones of type "bag", numbered inside a coded box) a part can
+  # take, in box then bag order: those nothing takes, counting none of
+  # +for_part+'s own claims.
+  def free_bags(for_part: nil)
+    scope = storage_locations.bags
       .joins("INNER JOIN storage_locations boxes ON boxes.id = storage_locations.parent_id")
-      .where.not(id: held.select(:bag_id))
-      .where.not(id: PartStorage.where("part_storages.quantity > 0").where.not(part_id: for_part&.id).select(:storage_location_id))
-      .where.not(id: planned.select(:storage_location_id))
-      .order(Arel.sql("LOWER(boxes.code), storage_locations.position, storage_locations.id"))
+    BAG_CLAIMS.each do |claim|
+      relation, bag_column, = bag_claims(claim, except: for_part)
+      scope = scope.where.not(id: relation.select(bag_column))
+    end
+    scope.order(Arel.sql("LOWER(boxes.code), storage_locations.position, storage_locations.id"))
   end
 
-  # Whether +part+'s units can go into +bag+ (numbered bags keep one component
-  # per bag): no other part's stock is in it, no open order plans to fill it
-  # for another part, and it is the part's own bag, nobody's, or one its last
-  # part left (see #free_bags). Always true for other zones, or with numbered
-  # bags off.
+  # Whether +part+'s units can go into +bag+: nothing but +part+ itself takes
+  # it. Always true for other zones, or with numbered bags off.
   def bag_available_for?(bag, part)
     return true unless bags_enabled? && bag&.bag? && part
-    return false if bag_holder_other_than(bag, part)
 
-    occupant = bag.bag_occupant
-    occupant.nil? || occupant.id == part.id || free_bags(for_part: part).exists?(id: bag.id)
+    bag_taker(bag, except: part).nil?
   end
 
-  # The part, other than +part+, whose stock sits in +bag+ or that an open
-  # order will put there; else the bag's holder when it isn't free for +part+.
-  def bag_holder_other_than(bag, part)
-    stocked = PartStorage.where(storage_location: bag).where("quantity > 0").where.not(part_id: part.id).first&.part
-    stocked || OrderLineAllocation.joins(order_line: :order)
-      .where(storage_location_id: bag.id, orders: { organization_id: id, status: Order::OPEN_STATUSES })
-      .where.not(order_lines: { part_id: part.id }).first&.order_line&.part
+  # The part that takes +bag+ (see BAG_CLAIMS, in that order), leaving out
+  # +except+, or nil when the bag is free.
+  def bag_taker(bag, except: nil)
+    BAG_CLAIMS.each do |claim|
+      relation, bag_column, part_column = bag_claims(claim, except: except)
+      part_id = relation.where(bag_column => bag.id).pick(part_column)
+      return parts.find_by(id: part_id) if part_id
+    end
+    nil
+  end
+
+  # { bag id => part } for every taken bag, for pages listing many bags.
+  def bag_takers
+    ids = BAG_CLAIMS.reverse.each_with_object({}) do |claim, takers|
+      relation, bag_column, part_column = bag_claims(claim)
+      relation.pluck(bag_column, part_column).each { |bag_id, part_id| takers[bag_id] = part_id }
+    end
+    by_id = parts.where(id: ids.values.uniq).index_by(&:id)
+    ids.transform_values { |part_id| by_id[part_id] }.compact
   end
 
   # The codes in +renames+ (bag => new code) that would clash once written: with
@@ -427,6 +415,27 @@ class Organization < ApplicationRecord
 
 
   private
+
+  # One kind of bag claim (see BAG_CLAIMS), without +except+'s own: the
+  # relation with its bag and part columns.
+  def bag_claims(claim, except: nil)
+    relation, bag_column, part_column = case claim
+    when :stocked
+      [ PartStorage.joins(:storage_location)
+          .where(storage_locations: { organization_id: id, location_type: "bag" }).where("part_storages.quantity > 0"),
+        "part_storages.storage_location_id", "part_storages.part_id" ]
+    when :lent
+      [ LoanLine.outstanding.joins(:loan).where(loans: { organization_id: id }).where.not(storage_location_id: nil),
+        "loan_lines.storage_location_id", "loan_lines.part_id" ]
+    when :reserved
+      [ parts.where.not(bag_id: nil), "parts.bag_id", "parts.id" ]
+    when :planned
+      [ OrderLineAllocation.joins(order_line: :order).where(orders: { organization_id: id, status: Order::OPEN_STATUSES }),
+        "order_line_allocations.storage_location_id", "order_lines.part_id" ]
+    end
+    relation = relation.where.not(part_column => except.id) if except&.id
+    [ relation, bag_column, part_column ]
+  end
 
   def bag_codes_stay_unique
     renames = storage_locations.bags.includes(:parent).select { |bag| bag.parent&.box? }

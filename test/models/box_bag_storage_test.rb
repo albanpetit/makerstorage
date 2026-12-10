@@ -191,8 +191,8 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal bag, new_part.reload.bag
     assert_nil old.reload.bag
     assert_equal old_ipn, old.ipn
-    # ...and its empty stock row in the bag goes away.
-    assert_not PartStorage.exists?(part: old, storage_location: bag)
+    # ...and its empty stock row in the bag isn't listed as one of its places.
+    assert_not_includes old.listed_part_storages.map(&:storage_location), bag
   end
 
   test "a bag left empty because the part's stock went to another bag is free again" do
@@ -206,54 +206,14 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_not_includes @org.free_bags, elsewhere
   end
 
-  test "an unstocked bag stays held while the part's stock sits outside bags" do
-    @box_a.add_bags!(1)
+  test "a reservation ends as soon as the part receives stock, wherever it goes" do
+    bag = @box_a.add_bags!(1).first
     part = create_part(organization: @org)
+    assert_empty @org.free_bags
     stock(part, create_storage_location(organization: @org, location_type: "shelf"), 10)
 
-    assert_empty @org.free_bags
-  end
-
-  test "a part whose order line goes to another bag before any receipt follows it" do
-    reserved, = @box_a.add_bags!(1)
-    order = create_order(organization: @org)
-    part = create_part(organization: @org, skip_bag_claim: true)
-    line = order.order_lines.create!(part: part, quantity: 10)
-    order.allocate_lines_to_bags!(new_bags_in: @box_b) # part takes B-1
-    taken = part.reload.bag
-    assert_equal "B-1", taken.code
-    ipn = part.ipn
-
-    target = reserved # A-1, free
-    line.allocations.destroy_all
-    line.allocations.create!(storage_location: target, quantity: 10)
-    line.follow_allocated_bag!
-
-    assert_equal [ target, ipn ], [ part.reload.bag, part.ipn ]
-    assert_includes @org.free_bags, taken
-  end
-
-  test "a part keeps its bag when its line is split or sent outside bags, or once stocked there" do
-    own, other = @box_a.add_bags!(2)
-    part = create_part(organization: @org) # A-1
-    shelf = create_storage_location(organization: @org, location_type: "shelf")
-    line = create_order(organization: @org).order_lines.create!(part: part, quantity: 10)
-
-    line.allocations.create!(storage_location: shelf, quantity: 10)
-    line.follow_allocated_bag!
-    assert_equal own, part.reload.bag
-
-    line.allocations.destroy_all
-    line.allocations.create!(storage_location: other, quantity: 4)
-    line.allocations.create!(storage_location: shelf, quantity: 6)
-    line.follow_allocated_bag!
-    assert_equal own, part.reload.bag
-
-    stock(part, own, 1)
-    line.allocations.destroy_all
-    line.allocations.create!(storage_location: other, quantity: 10)
-    line.follow_allocated_bag!
-    assert_equal own, part.reload.bag
+    assert_nil part.reload.bag
+    assert_equal [ bag ], @org.free_bags.to_a
   end
 
   test "an order line can't be stored in a bag another part holds" do
@@ -376,11 +336,11 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     part = create_part(organization: @org, skip_bag_claim: true)
 
     stock(part, bag1, 5)
-    assert_equal bag1, part.reload.bag
+    assert_equal bag1, part.reload.current_bag
 
     stock(part, bag1, -5)
     stock(part, bag2, 3)
-    assert_equal bag2, part.reload.bag
+    assert_equal bag2, part.reload.current_bag
     assert_includes @org.free_bags, bag1
   end
 
@@ -391,7 +351,8 @@ class BoxBagStorageTest < ActiveSupport::TestCase
 
     stock(part, bag2, 3)
 
-    assert_equal bag1, part.reload.bag
+    assert_equal bag1, part.reload.current_bag
+    assert_equal({ bag1.id => part, bag2.id => part }, @org.bag_takers)
   end
 
   test "stock put in an emptied bag takes it from the part that left it" do
@@ -403,9 +364,8 @@ class BoxBagStorageTest < ActiveSupport::TestCase
 
     stock(newcomer, bag, 2)
 
-    assert_equal bag, newcomer.reload.bag
-    assert_nil old.reload.bag
-    assert_not PartStorage.exists?(part: old, storage_location: bag)
+    assert_equal bag, newcomer.reload.current_bag
+    assert_nil old.reload.current_bag
   end
 
   test "stock can't go into a bag set aside for a part still waiting for it" do
@@ -470,8 +430,8 @@ class BoxBagStorageTest < ActiveSupport::TestCase
 
     assert_equal 2, @org.reassign_ipns!
 
-    assert_equal [ "MS-00001", bag ], [ in_bag.reload.ipn, in_bag.bag ]
-    assert_equal [ "MS-00002", nil ], [ loose.reload.ipn, loose.bag ]
+    assert_equal [ "MS-00001", bag ], [ in_bag.reload.ipn, in_bag.current_bag ]
+    assert_equal [ "MS-00002", nil ], [ loose.reload.ipn, loose.current_bag ]
   end
 
   test "the reassignment plan shows the changes without writing them" do
@@ -492,7 +452,7 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     stock(part, bag_2, 16)
     part.reload
 
-    assert_equal bag_2, part.bag
+    assert_equal bag_2, part.current_bag
     assert_equal [ bag_2 ], part.listed_part_storages.map(&:storage_location)
     assert_equal bag_2, part.fallback_storage_location
     assert_equal [ bag_1, bag_2 ], part.part_storages.order(:id).map(&:storage_location), "the empty row stays for the ledger"
@@ -522,11 +482,11 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     stock(mover, left, -3)
     stock(mover, shelf, 3)
 
-    # Some of the stayer's units go into the bag the mover left: the mover
-    # gives it up, the stayer keeps its own bag.
+    # Some of the stayer's units go into the bag the mover left: the stayer
+    # now fills both bags.
     stock(stayer, left, 1)
-    assert_nil mover.reload.bag
-    assert_equal own, stayer.reload.bag
+    assert_nil mover.reload.current_bag
+    assert_equal own, stayer.reload.current_bag
 
     error = assert_raises(ActiveRecord::RecordInvalid) { stock(mover, left, 1) }
     assert_match "A-2", error.message
@@ -560,7 +520,7 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal "A-2", create_part(organization: @org).bag.code
 
     loan.return_all!(user: nil)
-    assert_equal bag, tool.reload.bag
+    assert_equal bag, tool.reload.current_bag
     assert_equal 1, PartStorage.find_by(part: tool, storage_location: bag).quantity
   end
 

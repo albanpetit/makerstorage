@@ -28,10 +28,9 @@
 #   details      the kept part's own details win; its blank fields (MPN, SKU,
 #                barcode, manufacturer, value, footprint, description, price…)
 #                are filled from the duplicates, in the order given
-#   bags         numbered bags: a kept part without a bag takes the first
-#                duplicate's bag; stock left in the other
-#                duplicates' bags is moved into the kept part's bag through the
-#                ledger, so each bag still holds one component
+#   bags         numbered bags: stock stays in its bags, now the kept part's
+#                (a part may fill several bags); the kept part takes the
+#                first duplicate's reservation when it is in no bag yet
 #
 # Parts counted in different units (pieces and meters) are never merged.
 # Everything runs in one transaction.
@@ -250,21 +249,11 @@ class PartMerge
     keep.update_columns(updates.merge(updated_at: Time.current))
   end
 
-  # Numbered bags: the kept part takes a duplicate's bag when it has none;
-  # otherwise the stock left in that bag joins the kept part's own bag.
+  # Numbered bags: a duplicate's reservation (an empty bag waiting for its
+  # first units) goes to the kept part when that one is in no bag yet.
   def take_bag(bag)
-    if keep.bag_id.nil?
-      keep.update_columns(bag_id: bag.id, bag_assigned_at: Time.current)
-      return
-    end
+    return if keep.bag_id || keep.current_bag
 
-    quantity = PartStorage.find_by(part_id: keep.id, storage_location_id: bag.id)&.quantity || 0
-    return unless quantity.positive?
-
-    reason = "Merged duplicate: moved from bag #{bag.code} to #{keep.bag.code}"
-    organization.stock_movements.create!(part: keep, storage_location: bag, user: user,
-                                         movement_type: "out", quantity_delta: -quantity, reason: reason, transfer: true)
-    organization.stock_movements.create!(part: keep, storage_location: keep.bag, user: user,
-                                         movement_type: "in", quantity_delta: quantity, reason: reason, transfer: true)
+    keep.update_columns(bag_id: bag.id, bag_assigned_at: Time.current)
   end
 end

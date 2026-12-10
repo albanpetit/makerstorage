@@ -21,16 +21,15 @@ class StorageLocation < ApplicationRecord
   has_many :order_line_allocations, dependent: :restrict_with_error
   # Only the default zone for returns: the loan outlives the zone.
   has_many :loan_lines, dependent: :nullify
-  # Numbered bags: the part kept in this bag, or waiting for it (Part#bag).
-  has_one :bag_occupant, class_name: "Part", foreign_key: :bag_id, inverse_of: :bag, dependent: :nullify
+  # Numbered bags: the part this empty bag is reserved for (Part#bag). What the
+  # bag holds is read from its stock: see Organization#bag_taker.
+  has_one :reserved_for, class_name: "Part", foreign_key: :bag_id, inverse_of: :bag, dependent: :nullify
 
   # Constants
   LOCATION_TYPES = %w[room cabinet shelf bench drawer box bag].freeze
 
   # Callbacks
   before_validation :number_bag, if: :bag?
-  # Ahead of the dependent: :nullify above, while the occupant is still linked.
-  before_destroy :release_bag_occupant, prepend: true, if: :bag?
   after_update :renumber_bags, if: -> { box? && saved_change_to_code? }
 
   # Validations
@@ -169,7 +168,7 @@ class StorageLocation < ApplicationRecord
   # A renamed box recodes its bags directly: refuse a
   # code that would give one of them a code already in use.
   def bag_codes_stay_unique
-    renames = children.bags.includes(:bag_occupant).to_h { |bag| [ bag, self.class.bag_code(code, bag.position, organization.bag_separator) ] }
+    renames = children.bags.to_h { |bag| [ bag, self.class.bag_code(code, bag.position, organization.bag_separator) ] }
     clashes = organization.bag_code_clashes(renames)
     errors.add(:code, :bag_codes_taken, codes: clashes.to_sentence) if clashes.any?
   end
@@ -177,10 +176,6 @@ class StorageLocation < ApplicationRecord
   # A renamed box renames its bags.
   def renumber_bags
     children.bags.each(&:save!)
-  end
-
-  def release_bag_occupant
-    bag_occupant&.release_bag!
   end
 
   def cannot_be_its_own_parent

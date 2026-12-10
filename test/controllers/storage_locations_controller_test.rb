@@ -55,7 +55,7 @@ class StorageLocationsControllerTest < ActionDispatch::IntegrationTest
     assert_not zones.call(false)[box.id].key?("next_bag_code")
   end
 
-  test "an emptied bag is shown free while its last part still holds it" do
+  test "a bag is shown free once emptied, and taken by its stock or reservation" do
     user = create_user
     org = user.organizations.first
     org.update!(bags_enabled: true)
@@ -74,7 +74,8 @@ class StorageLocationsControllerTest < ActionDispatch::IntegrationTest
     zones = inertia_props["storage_locations"].index_by { |zone| zone["id"] }
 
     assert_equal [ true, false, false, true ], [ emptied, stocked, reserved, unused ].map { |bag| zones[bag.id]["free"] }
-    assert_equal "Left", zones[emptied.id]["occupant"]
+    assert_nil zones[emptied.id]["occupant"]
+    assert_equal [ "Kept", "Awaited" ], [ stocked, reserved ].map { |bag| zones[bag.id]["occupant"] }
     assert_nil zones[box.id]["free"]
   end
 
