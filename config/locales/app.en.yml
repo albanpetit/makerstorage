@@ -13,8 +13,7 @@ en:
         attachment_type: must be a %{types} file
         storage_quota_exceeded: would exceed the organization's %{quota} of storage
         bag_codes_taken: 'would give bags codes already in use: %{codes}'
-        bag_held_by: '%{code} is %{part}''s bag: pick another bag'
-        bag_is_other_ipn: '%{code} is already another part''s IPN'
+        bag_held_by: '%{code} already holds %{part}: pick another bag'
         bag_other_organization: must be a bag of this organization
         bag_parent_not_box: 'must be a box: a bag sits inside a box'
         bag_parent_without_code: needs a code (A, B, C…) before it can hold bags
@@ -360,7 +359,7 @@ en:
         zero: No new bag was needed.
         one: "%{count} new bag added to %{box} for a component without one."
         other: "%{count} new bags added to %{box} for components without one."
-      new_bags_need_box_bag_mode: New bags need the "Box & bag" IPN numbering (Settings).
+      new_bags_need_numbered_bags: New bags need modular storage (Settings → Inventory).
       choose_a_box_for_new_bags: Choose a box with a code for the new bags.
       supplier_order_imported:
         one: Imported %{supplier} order %{reference} with %{count} line.

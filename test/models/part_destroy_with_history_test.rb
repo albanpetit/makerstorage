@@ -7,7 +7,7 @@ class PartDestroyWithHistoryTest < ActiveSupport::TestCase
   setup do
     @user = create_user
     @org = @user.organizations.first
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     @box = create_storage_location(organization: @org, name: "Rack B", location_type: "box", code: "B")
     @shelf = create_storage_location(organization: @org, name: "Shelf")
     @supplier = create_supplier(organization: @org)
@@ -54,7 +54,7 @@ class PartDestroyWithHistoryTest < ActiveSupport::TestCase
     assert_equal [ resistor.id ], order.order_lines.pluck(:part_id)
     # The bag is free for the next part.
     assert_includes @org.free_bags, bag
-    assert_equal "B-1", create_part(organization: @org).ipn
+    assert_equal bag, create_part(organization: @org).bag
   end
 
   test "keeps other parts' stock and movements" do

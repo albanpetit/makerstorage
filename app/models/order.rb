@@ -186,8 +186,8 @@ class Order < ApplicationRecord
   #
   # With +new_bags_in+ (a coded box, "New bags" on the order page), a line
   # whose part has no bag yet gets a new bag at the end of that box instead:
-  # the part takes it (box & bag numbering: its IPN becomes the bag's code,
-  # Part#claim_bag) and the line is stored there. All or nothing.
+  # the part takes it (numbered bags, Part#claim_bag) and the line is stored
+  # there. All or nothing.
   #
   # Returns { assigned:, created:, kept:, without_bag: } line counts.
   def allocate_lines_to_bags!(new_bags_in: nil)
@@ -238,9 +238,9 @@ class Order < ApplicationRecord
       .map { |line| [ line, stocked_bag_for(line.part) ] }
   end
 
-  # The bag a part's received units belong in: its own bag (box & bag
-  # numbering), else the bag where it has the most stock. Bags another part
-  # holds are left out, since stock can't go in there.
+  # The bag a part's received units belong in: its own bag (numbered bags),
+  # else the bag where it has the most stock. Bags another part holds are left
+  # out, since stock can't go in there.
   def stocked_bag_for(part)
     return part.bag if part.bag
 

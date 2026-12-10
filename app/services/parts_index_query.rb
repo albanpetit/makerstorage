@@ -289,9 +289,11 @@ class PartsIndexQuery
     categories = organization.categories.pluck(:id, :name).to_h
     footprints = organization.footprints.pluck(:id, :name).to_h
     quantities = PartStorage.where(part_id: part_ids).group(:part_id).sum(:quantity)
+    # Zone names and codes, so a search for a bag's code ("B-20") finds what
+    # it holds.
     locations = PartStorage.joins(:storage_location).where(part_id: part_ids)
-      .order("part_storages.id").pluck(:part_id, "storage_locations.name")
-      .group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
+      .order("part_storages.id").pluck(:part_id, "storage_locations.name", "storage_locations.code")
+      .group_by(&:first).transform_values { |rows| rows.flat_map { |_, name, code| [ name, code ] }.compact_blank.uniq }
     preferred = PartSupplier.preferred.joins(:supplier).where(part_id: part_ids)
       .pluck(:part_id, "suppliers.name").to_h
     parameters = PartParameter.where(part_id: part_ids)

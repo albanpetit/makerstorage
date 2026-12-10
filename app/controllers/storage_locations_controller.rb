@@ -15,9 +15,12 @@ class StorageLocationsController < ApplicationController
     counts = zone_stock_counts
     @bag_occupants = current_organization.parts.where.not(bag_id: nil).pluck(:bag_id, :name, :value)
       .to_h { |bag_id, name, value| [ bag_id, [ value, name ].compact_blank.join(" · ") ] }
-    # Box & bag numbering: the code each coded box's next bag gets, so the
+    # Bags a new part would take (no holder, or a holder emptied out of it),
+    # so the page shows an emptied bag as free like the rest of the app does.
+    @free_bag_ids = current_organization.free_bags.pluck(:id).to_set
+    # Numbered bags: the code each coded box's next bag gets, so the
     # move dialog's zone picker can offer "New bag".
-    @next_bag_codes = current_organization.ipn_generation_mode == "box_bag" ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
+    @next_bag_codes = current_organization.bags_enabled? ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
 
     render inertia: "storage_locations/index", props: {
       storage_locations: locations.map { |location| serialize_location(location, counts[location.id]) },
@@ -25,8 +28,8 @@ class StorageLocationsController < ApplicationController
       # asks for another with a partial reload (?stock_zone=ID).
       zone_stock: -> { serialize_zone_stock(stock_zone_id(locations)) },
       recent_movements: serialize_recent_movements,
-      # Joins a box code and bag number into the bag's code (box & bag storage).
-      bag_separator: current_organization.ipn_separator,
+      # Joins a box code and bag number into the bag's code (numbered bags).
+      bag_separator: current_organization.bag_separator,
       # `?zone=ID` (the "Open zone" link of a scanned label) opens that zone.
       selected_zone_id: current_organization.storage_locations.find_by(id: params[:zone])&.id
     }
@@ -77,7 +80,7 @@ class StorageLocationsController < ApplicationController
     end
   end
 
-  # Box & bag storage: appends +count+ numbered bags to a box (A-1, A-2, …).
+  # Numbered bags: appends +count+ numbered bags to a box (A-1, A-2, …).
   def add_bags
     count = params[:count].to_i
     unless @storage_location.box?
@@ -176,8 +179,11 @@ class StorageLocationsController < ApplicationController
       position: location.position,
       refs: counts ? counts[0] : 0,
       units: counts ? Quantity.normalize(counts[1]) : 0,
-      # Box & bag numbering: what the part holding this bag is ("10K · Resistor").
-      occupant: location.bag? ? @bag_occupants&.dig(location.id) : nil
+      # Numbered bags: what the part holding this bag is ("10K · Resistor").
+      occupant: location.bag? ? @bag_occupants&.dig(location.id) : nil,
+      # A bag a new part would take (`Organization#free_bags`), even when its
+      # last part still holds it until then; nil for other zones.
+      free: location.bag? ? @free_bag_ids.include?(location.id) : nil
     }
     next_bag_code = @next_bag_codes&.dig(location.id)
     next_bag_code ? row.merge(next_bag_code: next_bag_code) : row

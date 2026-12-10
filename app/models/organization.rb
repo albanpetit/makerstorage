@@ -69,7 +69,7 @@ class Organization < ApplicationRecord
 
   # Constants
   IPN_SEPARATORS = %w[- . _ /].freeze
-  IPN_GENERATION_MODES = %w[incremental random category_sequence manual box_bag].freeze
+  IPN_GENERATION_MODES = %w[incremental random category_sequence manual].freeze
   IPN_CHARSETS = %w[numeric alphanumeric].freeze
   CURRENCIES = %w[EUR USD GBP CHF].freeze
   # The zones Settings offers (IANA names behind Rails' friendly zone names).
@@ -85,6 +85,7 @@ class Organization < ApplicationRecord
   validates :website, format: { with: HTTP_URL_FORMAT }, allow_blank: true
   validates :ipn_prefix, presence: true, length: { maximum: 6 }
   validates :ipn_separator, inclusion: { in: IPN_SEPARATORS }, allow_blank: true
+  validates :bag_separator, inclusion: { in: IPN_SEPARATORS }, allow_blank: true
   validates :ipn_generation_mode, inclusion: { in: IPN_GENERATION_MODES }
   validates :ipn_charset, inclusion: { in: IPN_CHARSETS }
   validates :ipn_digits, numericality: { only_integer: true, greater_than_or_equal_to: 3, less_than_or_equal_to: 8 }
@@ -102,8 +103,8 @@ class Organization < ApplicationRecord
   validate :must_have_at_least_one_owner, on: :update
   before_save :unlink_digikey_account, if: :digikey_app_replaced?
   after_create :seed_catalog_suppliers
-  after_update :refresh_bag_codes!, if: -> { ipn_generation_mode == "box_bag" && saved_change_to_ipn_separator? }
-  validate :bag_codes_stay_unique, if: -> { ipn_generation_mode == "box_bag" && will_save_change_to_ipn_separator? }
+  after_update :refresh_bag_codes!, if: :saved_change_to_bag_separator?
+  validate :bag_codes_stay_unique, if: :will_save_change_to_bag_separator?
 
   # Scopes
   scope :alphabetical, -> { order(:name) }
@@ -154,8 +155,7 @@ class Organization < ApplicationRecord
   #                       counter is conceptually per-category (preview starts at 1)
   #   random            — a random draw from the configured charset (unpredictable)
   #   manual            — operator types the reference; this yields the suggested value
-  #   box_bag           — the reference is the bag holding the part (A-3), see
-  #                       #free_bags and Part#claim_bag; not generated here
+  # The IPN never depends on where the part is stored (see #bags_enabled).
   # `sequence` seeds the numeric/random body so previews are stable and reproducible.
   def next_ipn(category_code: nil, sequence: ipn_next_sequence)
     include_category = ipn_generation_mode == "category_sequence" || (ipn_use_category_code && category_code.present?)
@@ -176,20 +176,15 @@ class Organization < ApplicationRecord
   #
   # Clears the IPNs being replaced up front so a value we're about to reuse
   # can't collide with an old one still sitting on another part.
-  def reassign_ipns!(clear_unbagged: false)
+  def reassign_ipns!
     return 0 if ipn_generation_mode == "manual"
 
     with_lock do
-      refresh_bag_codes! if ipn_generation_mode == "box_bag"
-      plan = ipn_reassignment_plan(clear_unbagged: clear_unbagged)
+      plan = ipn_reassignment_plan
       changes = plan[:entries].select { |entry| entry[:changed] }
 
       parts.where(id: changes.map { |entry| entry[:part].id }).update_all(ipn: nil)
-      changes.each do |entry|
-        columns = { ipn: entry[:to] }
-        columns.merge!(bag_id: entry[:takes_bag].id, bag_assigned_at: Time.current) if entry[:takes_bag]
-        entry[:part].update_columns(columns)
-      end
+      changes.each { |entry| entry[:part].update_columns(ipn: entry[:to]) }
       update_column(:ipn_next_sequence, plan[:next_sequence]) if plan[:next_sequence]
       ActivityEvent.record!(self, "update", self, details: { "ipns_reassigned" => changes.size }) if changes.any?
       changes.size
@@ -197,30 +192,19 @@ class Organization < ApplicationRecord
   end
 
   # What #reassign_ipns! would do, without writing anything: one entry per part,
-  # in creation order, as { part:, from:, to:, changed:, takes_bag: }, plus the
-  # `next_sequence` the counter would be left at (sequence modes only).
+  # in creation order, as { part:, from:, to:, changed: }, plus the
+  # `next_sequence` the counter would be left at (nil in manual mode).
   #
-  # Sequence modes number every part from 1 in creation order, skipping any
-  # reference already drawn in this run (random collisions), the way
-  # Part#assign_ipn does. Box & bag mode gives each part holding a bag that
-  # bag's code, lets a part without a bag (or one that left its bag empty)
-  # but with stock in a bag nobody holds take it (`takes_bag`), and leaves the other parts' IPNs alone — or clears
-  # them with `clear_unbagged`. A kept IPN that one of those bag codes is about
-  # to take is cleared too, since IPNs are unique.
-  def ipn_reassignment_plan(clear_unbagged: false)
-    case ipn_generation_mode
-    when "manual" then { entries: [], next_sequence: nil }
-    when "box_bag" then bag_ipn_reassignment_plan(clear_unbagged)
-    else sequence_ipn_reassignment_plan
-    end
+  # Every part is numbered from 1 in creation order, skipping any reference
+  # already drawn in this run (random collisions), the way Part#assign_ipn
+  # does.
+  def ipn_reassignment_plan
+    return { entries: [], next_sequence: nil } if ipn_generation_mode == "manual"
+
+    sequence_ipn_reassignment_plan
   end
 
   def ipn_preview(category_code: nil, example_count: 3)
-    if ipn_generation_mode == "box_bag"
-      codes = free_bags.limit(example_count + 1).pluck(:code)
-      return { next: codes.first, examples: codes.drop(1) }
-    end
-
     start = ipn_generation_mode == "category_sequence" ? 1 : ipn_next_sequence
     effective_category = ipn_generation_mode == "category_sequence" ? (category_code.presence || "RES") : category_code
 
@@ -230,7 +214,11 @@ class Organization < ApplicationRecord
     }
   end
 
-  # Methods - Box & bag storage
+  # Methods - Bags
+  #
+  # With `bags_enabled`, a coded box holds numbered bags ("A-3"), one component
+  # per bag: a new part takes the first free bag, and stock can't go into a bag
+  # another component fills or waits for. The part's IPN never depends on it.
   #
   # The bags (storage zones of type "bag", numbered inside a coded box) a new
   # part can take, in box then bag order: those no part holds, and those whose
@@ -262,35 +250,26 @@ class Organization < ApplicationRecord
   end
 
   # The codes in +renames+ (bag => new code) that would clash once written: with
-  # each other, another zone's code, or the IPN of a part other than the bag's
-  # own occupant (which takes the new code as its IPN), ignoring case. Checked
-  # before a box rename or a separator change, which write the codes directly.
+  # each other or another zone's code, ignoring case. Checked before a box
+  # rename or a separator change, which write the codes directly.
   def bag_code_clashes(renames)
     return [] if renames.empty?
 
     ids = renames.keys.map(&:id)
     codes = renames.values.map { |code| code.to_s.downcase }
-    occupied_codes = renames.select { |bag, _| bag.bag_occupant }.values.map { |code| code.to_s.downcase }
 
     clashes = codes.tally.select { |_, count| count > 1 }.keys
     clashes += storage_locations.where.not(id: ids).where("LOWER(code) IN (?)", codes).pluck(:code)
-    if occupied_codes.any?
-      clashes += parts.where("LOWER(ipn) IN (?)", occupied_codes).where("bag_id IS NULL OR bag_id NOT IN (?)", ids).pluck(:ipn)
-    end
     clashes.map(&:upcase).uniq.sort
   end
 
-  # Rebuilds every bag's code from its box code, number and the current IPN
-  # separator, and gives the parts holding them the new codes.
+  # Rebuilds every bag's code from its box code, number and the bag separator.
   def refresh_bag_codes!
-    storage_locations.bags.includes(:parent, :bag_occupant).find_each do |bag|
+    storage_locations.bags.includes(:parent).find_each do |bag|
       next unless bag.parent&.box?
 
-      code = StorageLocation.bag_code(bag.parent.code, bag.position, ipn_separator)
-      next if bag.code == code
-
-      bag.update_column(:code, code)
-      bag.bag_occupant&.update_column(:ipn, code)
+      code = StorageLocation.bag_code(bag.parent.code, bag.position, bag_separator)
+      bag.update_column(:code, code) unless bag.code == code
     end
   end
 
@@ -418,10 +397,10 @@ class Organization < ApplicationRecord
   private
 
   def bag_codes_stay_unique
-    renames = storage_locations.bags.includes(:parent, :bag_occupant).select { |bag| bag.parent&.box? }
-      .to_h { |bag| [ bag, StorageLocation.bag_code(bag.parent.code, bag.position, ipn_separator) ] }
+    renames = storage_locations.bags.includes(:parent).select { |bag| bag.parent&.box? }
+      .to_h { |bag| [ bag, StorageLocation.bag_code(bag.parent.code, bag.position, bag_separator) ] }
     clashes = bag_code_clashes(renames)
-    errors.add(:ipn_separator, :bag_codes_taken, codes: clashes.to_sentence) if clashes.any?
+    errors.add(:bag_separator, :bag_codes_taken, codes: clashes.to_sentence) if clashes.any?
   end
 
   # Counts the rows of a grouped/HAVING scope (e.g. `low_stock`, which groups by
@@ -475,38 +454,8 @@ class Organization < ApplicationRecord
     { entries: entries, next_sequence: sequence }
   end
 
-  def bag_ipn_reassignment_plan(clear_unbagged)
-    bags = storage_locations.bags.includes(:parent).index_by(&:id)
-    code_of = ->(bag) { bag.parent&.box? ? StorageLocation.bag_code(bag.parent.code, bag.position, ipn_separator) : bag.code }
-    all_parts = parts.order(:created_at, :id).includes(part_storages: :storage_location).to_a
-    held = all_parts.filter_map(&:bag_id).to_set
-
-    targets = all_parts.to_h do |part|
-      storage = part.part_storages.find do |ps|
-        ps.quantity.positive? && ps.storage_location.bag? && held.exclude?(ps.storage_location_id)
-      end
-      # A part keeps its bag unless it left it empty for another bag nobody
-      # holds (its units were stored there instead): it then moves to that one.
-      own_bag_empty = part.part_storages.none? { |ps| ps.storage_location_id == part.bag_id && ps.quantity.positive? }
-      next [ part, [ code_of.(bags.fetch(part.bag_id)), nil ] ] if part.bag_id && !(own_bag_empty && storage)
-      next [ part, [ nil, nil ] ] unless storage
-
-      held << storage.storage_location_id
-      bag = bags.fetch(storage.storage_location_id)
-      [ part, [ code_of.(bag), bag ] ]
-    end
-
-    bag_codes = targets.values.filter_map { |code, _| code&.downcase }.to_set
-    entries = targets.map do |part, (code, takes_bag)|
-      code ||= part.ipn unless clear_unbagged || bag_codes.include?(part.ipn.to_s.downcase)
-      ipn_plan_entry(part, code, takes_bag: takes_bag)
-    end
-
-    { entries: entries, next_sequence: nil }
-  end
-
-  def ipn_plan_entry(part, to, takes_bag: nil)
-    { part: part, from: part.ipn, to: to, changed: part.ipn != to || takes_bag.present?, takes_bag: takes_bag }
+  def ipn_plan_entry(part, to)
+    { part: part, from: part.ipn, to: to, changed: part.ipn != to }
   end
 
   def random_ipn_body(seed)

@@ -29,14 +29,13 @@ class OrderLine < ApplicationRecord
 
   # Methods
 
-  # Box & bag numbering: once the line's units are sent to another bag than
-  # the one its part took (by "New bags", say) before any of them went in, the
-  # part follows its units: it takes that bag (its IPN becomes the bag's code)
-  # and gives the empty one back, so the old bag is free again. Only when the
+  # Numbered bags: once the line's units are sent to another bag than the one
+  # its part took (by "New bags", say) before any of them went in, the part
+  # follows its units: it takes that bag and gives the empty one back, so the old bag is free again. Only when the
   # whole line goes to one bag the part can take; a split over several zones,
   # or a zone that isn't a free bag, leaves the part's bag alone.
   def follow_allocated_bag!
-    return unless part.organization.ipn_generation_mode == "box_bag" && part.bag_unstocked?
+    return unless part.organization.bags_enabled? && part.bag_unstocked?
 
     zones = allocations.reload.map(&:storage_location).uniq
     return unless zones.size == 1

@@ -60,7 +60,7 @@ interface AddPartDialogProps {
   // Manual IPN mode: the operator types the reference instead of it being
   // generated on save, so the field is shown and editable.
   ipnManualEntry?: boolean
-  // Box & bag numbering: the free bags (null in the other modes).
+  // Modular storage: the free bags (null without modular storage).
   bagOptions?: BagOption[] | null
   // ...and the boxes a new bag can be opened in.
   bagBoxes?: BagBox[] | null

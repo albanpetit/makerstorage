@@ -25,7 +25,7 @@ interface AddBagsDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-// Box & bag storage: appends numbered bags to a box (A-1, A-2, …).
+// Modular storage: appends numbered bags to a box (A-1, A-2, …).
 export function AddBagsDialog({ box, bagCount, separator, open, onOpenChange }: AddBagsDialogProps) {
   const [count, setCount] = useState('10')
   const [processing, setProcessing] = useState(false)
@@ -50,7 +50,7 @@ export function AddBagsDialog({ box, bagCount, separator, open, onOpenChange }: 
           <DialogTitle>{t('Add bags to {name}', { name: box.name })}</DialogTitle>
           <DialogDescription>
             {box.code
-              ? t('Each bag is numbered after the last one in the box; its code becomes the reference of the part stored in it.')
+              ? t('Each bag is numbered after the last one in the box (A-1, A-2…).')
               : t('Give this box a code (A, B, C…) first: bags are numbered from it.')}
           </DialogDescription>
         </DialogHeader>

@@ -24,12 +24,12 @@
 #   zones        never merged (two zones with the same name may be different
 #                places); a code already used in the target gets a number
 #                appended ("A" → "A2"), and bag codes follow their box with the
-#                target's IPN separator
+#                target's bag separator
 #   parts        same MPN, SKU or barcode (any case) as a target part: one part
 #                with the stock, movements, order and project lines, tags,
 #                suppliers and files of both; the target's details are kept
 #   IPNs         a moved part whose IPN is already taken gets a new one from the
-#                target's numbering (left blank in manual and box & bag modes)
+#                target's numbering (left blank in manual mode)
 #   references   an order, project, stocktake or loan reference already used
 #                gets a suffix
 #   members      the source's members join the target with their role (owners
@@ -229,18 +229,15 @@ class OrganizationMerge
   # -- Zones -----------------------------------------------------------------
 
   # Moves every zone, giving a free code to those whose code the target already
-  # uses (a zone's code or a part's IPN, since a bag's code becomes the IPN of
-  # the part holding it). A box is renamed until its bags' codes are free too.
+  # uses. A box is renamed until its bags' codes are free too.
   def move_storage_locations
     zones = source.storage_locations.to_a
     bags_by_box = zones.select(&:bag?).group_by(&:parent_id)
     boxes = zones.select { |zone| zone.box? && zone.code.present? && bags_by_box.key?(zone.id) }
-    separator = target.ipn_separator
-    occupants = source.parts.where.not(bag_id: nil).pluck(:bag_id, :id, :ipn).to_h { |bag_id, id, ipn| [ bag_id, [ id, ipn ] ] }
+    separator = target.bag_separator
 
     taken = Set.new
     target.storage_locations.where.not(code: [ nil, "" ]).pluck(:code).each { |code| taken << code.downcase }
-    target.parts.where.not(ipn: nil).pluck(:ipn).each { |ipn| taken << ipn.downcase }
     new_codes = {}
 
     boxes.each do |box|
@@ -265,8 +262,6 @@ class OrganizationMerge
 
       StorageLocation.where(id: zone.id).update_all(code: code)
       @codes_renamed += 1 unless zone.bag?
-      occupant_id, ipn = occupants[zone.id]
-      Part.where(id: occupant_id).update_all(ipn: code) if occupant_id && ipn.to_s.casecmp?(zone.code.to_s)
     end
   end
 
@@ -327,10 +322,10 @@ class OrganizationMerge
 
 
   # New IPNs from the target's numbering for the moved parts whose IPN was
-  # taken. Manual and box & bag modes have nothing to draw from: those parts
+  # taken. Manual mode has nothing to draw from: those parts
   # stay without one. Returns how many got one.
   def reassign_ipns(part_ids)
-    return 0 if part_ids.empty? || %w[manual box_bag].include?(target.reload.ipn_generation_mode)
+    return 0 if part_ids.empty? || target.reload.ipn_generation_mode == "manual"
 
     Part.where(id: part_ids).includes(:category).find_each.count do |part|
       part.send(:assign_ipn)

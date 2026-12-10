@@ -32,7 +32,7 @@ const BOX_KEY = 'makerstorage:new-bags-box'
 const bagCodeAfter = (code: string, steps: number) =>
   code.replace(/(\d+)$/, (n) => String(Number(n) + steps))
 
-// One click for a whole order (box & bag numbering): lines whose component
+// One click for a whole order (modular storage): lines whose component
 // already has a bag go to it, the others get a new bag each in the chosen box
 // (OrdersController#assign_new_bags). Lines split by hand are kept.
 export function NewBagsDialog({ open, onOpenChange, order, plan, storageLocations }: NewBagsDialogProps) {
@@ -71,7 +71,7 @@ export function NewBagsDialog({ open, onOpenChange, order, plan, storageLocation
         <DialogHeader>
           <DialogTitle>{t('A bag for every line')}</DialogTitle>
           <DialogDescription>
-            {t('Each component without a bag gets a new one in this box, and its code becomes the component’s IPN. Components that already have a bag keep it.')}
+            {t('Each component without a bag gets a new one in this box. Components that already have a bag keep it.')}
           </DialogDescription>
         </DialogHeader>
 

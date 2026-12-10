@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useState } from 'react'
-import { Hash, Info, TrendingUp, Shuffle, Boxes, Pencil, Check, TriangleAlert, PackageOpen } from 'lucide-react'
+import { Hash, Info, TrendingUp, Shuffle, Boxes, Pencil, Check, TriangleAlert } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card'
@@ -25,7 +25,7 @@ import {
 
 import { ReassignIpnsCard } from './reassign-ipns-card'
 import type { IpnForm, IpnMode, OrganizationSettings } from './types'
-import { t, tn, tx } from '@/lib/i18n'
+import { t, tx } from '@/lib/i18n'
 
 const DIGIT_OPTIONS = [3, 4, 5, 6, 7, 8]
 
@@ -34,7 +34,6 @@ const IPN_MODES = [
   { value: 'random', get label() { return t('Random') }, icon: Shuffle, get description() { return t('Unique non-sequential draw. Avoids revealing how many parts exist.') } },
   { value: 'category_sequence', get label() { return t('Category + sequence') }, icon: Boxes, get description() { return t('An independent counter per category (RES-00001, CAP-00001…).') } },
   { value: 'manual', get label() { return t('Manual') }, icon: Pencil, get description() { return t('Free entry by the operator, with a suggested value.') } },
-  { value: 'box_bag', get label() { return t('Box & bag') }, icon: PackageOpen, get description() { return t('The reference is the bag holding the part (A-3). New parts take the first free bag; an emptied bag is reused.') } },
 ] as const satisfies ReadonlyArray<{ value: IpnMode; label: string; icon: typeof Hash; description: string }>
 
 const CHARSET_OPTIONS = [
@@ -79,7 +78,6 @@ function buildIpn(cfg: IpnConfig, sequence: number, categoryCode = 'RES') {
 }
 
 function buildIpnPattern(cfg: IpnConfig) {
-  if (cfg.mode === 'box_bag') return ['BOX', 'N'].join(cfg.separator)
   const bodyChar = cfg.mode === 'random' && cfg.charset === 'alphanumeric' ? 'X' : 'N'
   const segments = [ cfg.prefix, includesCategory(cfg) ? 'CAT' : '', bodyChar.repeat(cfg.digits) ]
   return segments.filter(Boolean).join(cfg.separator)
@@ -87,7 +85,7 @@ function buildIpnPattern(cfg: IpnConfig) {
 
 // Mirrors the design-makerstorage prototype's separator order (-, ., None, /),
 // with the model's extra "_" option appended since it has no prototype counterpart.
-function orderSeparators(separators: string[]) {
+export function orderSeparators(separators: string[]) {
   const withoutSlash = separators.filter((s) => s !== '/')
   return [...withoutSlash, '', ...(separators.includes('/') ? ['/'] : [])]
 }
@@ -140,14 +138,6 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
       digits: Number(o.ipn_digits) || 1,
       charset: o.ipn_charset,
     }
-    // Box & bag: the next free bags (codes follow the saved separator), or
-    // sample codes when no bag is free yet.
-    if (cfg.mode === 'box_bag') {
-      const codes = cfg.separator === organization.ipn_separator && organization.free_bag_codes.length > 0
-        ? organization.free_bag_codes
-        : ['A', 'A', 'A', 'B'].map((box, i) => [box, box === 'A' ? i + 1 : 1].join(cfg.separator))
-      return { next: codes[0], examples: codes.slice(1), pattern: buildIpnPattern(cfg) }
-    }
     // A category+sequence counter is conceptually per-category, so it starts at 1.
     const start = cfg.mode === 'category_sequence' ? 1 : Number(o.ipn_next_sequence) || 1
     return {
@@ -155,14 +145,14 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
       examples: [1, 2, 3].map((i) => buildIpn(cfg, start + i)),
       pattern: buildIpnPattern(cfg),
     }
-  }, [form.data.organization, organization.ipn_separator, organization.free_bag_codes])
+  }, [form.data.organization])
 
   return (
     <form onSubmit={submitIpn} className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold">{t('Reference numbering (IPN)')}</h2>
         <p className="max-w-xl text-sm text-muted-foreground">
-          {t('The IPN (Internal Part Number) is the unique identifier assigned to every new component.')}
+          {t('The IPN (Internal Part Number) is the unique identifier assigned to every new component. It never changes when the component is moved.')}
         </p>
       </div>
 
@@ -172,7 +162,7 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
         <div className="flex flex-wrap items-end gap-5">
           <div>
             <div className="mb-1 text-xs text-zinc-400">
-              {ipnMode === 'box_bag' ? t('Next free bag') : t('Next reference generated')}
+              {t('Next reference generated')}
             </div>
             <div className="font-mono text-3xl font-semibold text-primary">{livePreview.next}</div>
           </div>
@@ -226,18 +216,6 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
           <CardDescription>{t('The segments that make up each reference.')}</CardDescription>
         </CardHeader>
         <CardContent className="divide-y">
-          {ipnMode === 'box_bag' && (
-            <div className="flex items-start gap-2 py-3 text-xs text-muted-foreground first:pt-0">
-              <PackageOpen className="mt-0.5 size-3.5 shrink-0" />
-              <span>
-                {t('Each box is a storage zone of type Box with a code (A, B, C…); add numbered bags to it from Storage zones. A bag is free when no part holds it, or once its part has been emptied out of it.')}{' '}
-                {organization.free_bags_count === 0
-                  ? t('No bag is free right now.')
-                  : tn('{count} bag is free.', '{count} bags are free.', organization.free_bags_count)}
-              </span>
-            </div>
-          )}
-          {ipnMode !== 'box_bag' && (<>
           <div className="flex items-center justify-between gap-4 py-3 first:pt-0">
             <div>
               <div className="text-sm font-medium">{t('Prefix')}</div>
@@ -268,13 +246,10 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
               onCheckedChange={(checked) => form.setData('organization', { ...form.data.organization, ipn_use_category_code: checked })}
             />
           </div>
-          </>)}
           <div className="flex items-center justify-between gap-4 py-3">
             <div>
               <div className="text-sm font-medium">{t('Separator')}</div>
-              <div className="text-xs text-muted-foreground">
-                {ipnMode === 'box_bag' ? t('Character between the box and the bag number.') : t('Character between segments.')}
-              </div>
+              <div className="text-xs text-muted-foreground">{t('Character between segments.')}</div>
             </div>
             <div className="flex gap-1.5">
               {orderSeparators(separators).map((sep) => {
@@ -296,7 +271,6 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
               })}
             </div>
           </div>
-          {ipnMode !== 'box_bag' && (
           <div className="flex items-center justify-between gap-4 py-3">
             <div>
               <div className="text-sm font-medium">{t('Number length')}</div>
@@ -316,7 +290,6 @@ export function IpnSection({ form, organization, separators }: IpnSectionProps) 
               </SelectContent>
             </Select>
           </div>
-          )}
           {(ipnMode === 'incremental' || ipnMode === 'category_sequence') && (
             <div className="flex items-center justify-between gap-4 py-3 last:pb-0">
               <div>

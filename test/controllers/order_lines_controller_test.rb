@@ -212,13 +212,14 @@ class OrderLinesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "update sends a part to the bag its line now goes to, freeing the bag it never used" do
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     rack_b = create_storage_location(organization: @org, name: "Rack B", location_type: "box", code: "B")
     rack_c = create_storage_location(organization: @org, name: "Rack C", location_type: "box", code: "C")
     line = @order.order_lines.create!(part: @part, quantity: 10)
     @order.allocate_lines_to_bags!(new_bags_in: rack_b)
     old_bag = @part.reload.bag
-    assert_equal "B-1", @part.ipn
+    assert_equal "B-1", old_bag.code
+    ipn = @part.ipn
     new_bag, = rack_c.add_bags!(1)
     sign_in @user
 
@@ -226,7 +227,7 @@ class OrderLinesControllerTest < ActionDispatch::IntegrationTest
       order_line: { allocations: [ { storage_location_id: new_bag.id, quantity: 10 } ] }
     }
 
-    assert_equal [ new_bag, "C-1" ], [ @part.reload.bag, @part.ipn ]
+    assert_equal [ new_bag, ipn ], [ @part.reload.bag, @part.ipn ]
     assert_includes @org.free_bags, old_bag
     @order.update!(status: "shipped")
     @order.reload.advance!(user: @user)

@@ -1,11 +1,11 @@
 require "test_helper"
 
-# Box & bag numbering through the parts, zones and settings controllers.
+# Modular storage (numbered bags) through the parts, zones and settings controllers.
 class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = create_user
     @org = @user.organizations.first
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     @box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     @category = create_category(organization: @org)
     sign_in @user
@@ -58,7 +58,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     post parts_path, params: { part: { name: "Resistor 10k", category_id: @category.id }, initial_quantity: "12" }
 
     part = Part.find_by!(name: "Resistor 10k")
-    assert_equal "A-1", part.ipn
+    assert_equal "MS-00001", part.ipn
     assert_equal bag, part.bag
     assert_equal 12, PartStorage.find_by!(part: part, storage_location: bag).quantity
   end
@@ -71,7 +71,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     part = Part.find_by!(name: "Resistor 10k")
     assert_nil part.bag
-    assert_nil part.ipn
+    assert_equal "MS-00001", part.ipn
     assert_equal [ bag ], @org.free_bags.to_a
   end
 
@@ -82,7 +82,6 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     part = Part.find_by!(name: "Resistor 10k")
     assert_equal second, part.bag
-    assert_equal "A-2", part.ipn
     assert_equal 12, PartStorage.find_by!(part: part, storage_location: second).quantity
   end
 
@@ -102,7 +101,6 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_nil Part.find_by!(name: "Diode").bag
     cap = Part.find_by!(name: "Cap 100n")
     assert_equal bag2, cap.bag
-    assert_equal "A-2", cap.ipn
     assert_equal 10, PartStorage.find_by!(part: cap, storage_location: bag2).quantity
     assert_equal [ bag1 ], @org.free_bags.to_a
   end
@@ -122,12 +120,13 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_not PartStorage.where(storage_location: bag).where("quantity > 0").exists?
   end
 
-  test "create takes the chosen bag and ignores a typed IPN" do
+  test "create takes the chosen bag and keeps a typed IPN" do
     _first, second = @box.add_bags!(2)
 
     post parts_path, params: { part: { name: "Cap 100n", category_id: @category.id, bag_id: second.id, ipn: "X-1" } }
 
-    assert_equal "A-2", Part.find_by!(name: "Cap 100n").ipn
+    part = Part.find_by!(name: "Cap 100n")
+    assert_equal [ second, "X-1" ], [ part.bag, part.ipn ]
   end
 
   test "update moves a part to another bag along with its stock" do
@@ -137,7 +136,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     patch part_path(part), params: { part: { bag_id: bag2.id } }
 
-    assert_equal "A-2", part.reload.ipn
+    assert_equal [ bag2, "MS-00001" ], [ part.reload.bag, part.ipn ]
     assert_equal 0, PartStorage.find_by!(part: part, storage_location: bag1).quantity
     assert_equal 7, PartStorage.find_by!(part: part, storage_location: bag2).quantity
     assert_equal [ false, true, true ], part.stock_movements.order(:id).map(&:transfer), "the bag change is a move, not a use"
@@ -178,9 +177,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert inertia_props["result"]["location"]["free_bag"]
 
     get scan_path(code: held.code)
-    assert_equal "part", inertia_props["result"]["kind"], "a held bag's code is its part's IPN"
-
-    get scan_path(code: "zone:#{held.id}")
+    assert_equal "location", inertia_props["result"]["kind"], "a bag's code opens the bag, whatever it holds"
     assert_not inertia_props["result"]["location"]["free_bag"]
   end
 
@@ -194,6 +191,29 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_equal "10K · Resistor", rows[held.id]["occupant"]
     assert_nil rows[free.id]["occupant"]
     assert_nil rows[@box.id]["occupant"]
+  end
+
+  test "the inventory search finds a part by the code of the bag it is in" do
+    bag, = @box.add_bags!(2)
+    part = create_part(organization: @org, category: @category, name: "Resistor")
+    create_part(organization: @org, category: @category, name: "Capacitor")
+    @org.stock_movements.create!(part: part, storage_location: bag, movement_type: "in", quantity_delta: 3)
+
+    get parts_path(search: "A-1")
+
+    assert_equal [ part.id ], inertia_props["matching_ids"]
+  end
+
+  test "the part detail shows the bag the part is in, until it's emptied" do
+    bag = @box.add_bags!(1).first
+    part = create_part(organization: @org, category: @category)
+
+    bag_code = -> { get(edit_part_path(part, format: :json)) && response.parsed_body["part"]["bag_code"] }
+    assert_equal "A-1", bag_code.call, "set aside for it"
+    @org.stock_movements.create!(part: part, storage_location: bag, movement_type: "in", quantity_delta: 3)
+    assert_equal "A-1", bag_code.call
+    @org.stock_movements.create!(part: part, storage_location: bag, movement_type: "out", quantity_delta: -3)
+    assert_nil bag_code.call
   end
 
   test "the add dialog takes a bag from the scanner's prefill" do
@@ -215,7 +235,7 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     patch part_path(stray), params: { part: { bag_id: bag2.id } }
 
-    assert_equal "A-2", stray.reload.ipn
+    assert_equal bag2, stray.reload.bag
     assert_equal 0, PartStorage.find_by!(part: stray, storage_location: bag1).quantity
     assert_equal 3, PartStorage.find_by!(part: stray, storage_location: bag2).quantity
     assert_equal 5, PartStorage.find_by!(part: holder, storage_location: bag1).quantity
@@ -277,9 +297,9 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_equal bag1, part.reload.bag
   end
 
-  test "bag_id is ignored outside box & bag mode" do
+  test "bag_id is ignored without modular storage" do
     bag = @box.add_bags!(1).first
-    @org.update!(ipn_generation_mode: "incremental")
+    @org.update!(bags_enabled: false)
 
     post parts_path, params: { part: { name: "Diode", category_id: @category.id, bag_id: bag.id } }
 
@@ -323,7 +343,6 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     end
 
     part = Part.find_by!(name: "Cap 100n")
-    assert_equal "A-2", part.ipn
     assert_equal "A-2", part.bag.code
     assert_equal @box, part.bag.parent
     assert_equal 5, PartStorage.find_by!(part: part, storage_location: part.bag).quantity
@@ -354,13 +373,13 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     patch part_path(part), params: { part: { bag_id: "", new_bag_box_id: @box.id } }
 
     part.reload
-    assert_equal "A-2", part.ipn
+    assert_equal "A-2", part.bag.code
     assert_equal 0, PartStorage.find_by!(part: part, storage_location: bag).quantity
     assert_equal 4, PartStorage.find_by!(part: part, storage_location: part.bag).quantity
   end
 
-  test "new_bag_box_id is ignored outside box & bag mode" do
-    @org.update!(ipn_generation_mode: "incremental")
+  test "new_bag_box_id is ignored without modular storage" do
+    @org.update!(bags_enabled: false)
 
     assert_no_difference -> { StorageLocation.count } do
       post parts_path, params: { part: { name: "Diode", category_id: @category.id, new_bag_box_id: @box.id } }
@@ -368,10 +387,9 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_nil Part.find_by!(name: "Diode").bag
   end
 
-  test "renaming a box onto an IPN in use is an error, not a crash" do
+  test "renaming a box onto another zone's code is an error, not a crash" do
     @box.add_bags!(1)
-    create_part(organization: @org, category: @category)
-    create_part(organization: @org, category: @category, ipn: "B-1")
+    create_storage_location(organization: @org, name: "Drawer", location_type: "drawer", code: "B-1")
 
     patch storage_location_path(@box), params: { storage_location: { name: @box.name, location_type: "box", code: "B" } }
 
@@ -380,15 +398,25 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_equal "A", @box.reload.code
   end
 
-  test "changing the separator onto an IPN in use is an error, not a crash" do
-    @box.add_bags!(1)
-    create_part(organization: @org, category: @category)
-    create_part(organization: @org, category: @category, ipn: "A.1")
+  test "settings save modular storage and its separator, which recodes the bags" do
+    @org.update!(bags_enabled: false)
+    bag = @box.add_bags!(1).first
 
-    patch settings_path, params: { organization: { ipn_separator: "." } }
+    patch settings_path, params: { organization: { bags_enabled: "1", bag_separator: "." } }
 
     assert_redirected_to settings_path
-    assert_equal "-", @org.reload.ipn_separator
+    assert_equal [ true, "." ], [ @org.reload.bags_enabled, @org.bag_separator ]
+    assert_equal "A.1", bag.reload.code
+  end
+
+  test "changing the bag separator onto a zone code in use is an error, not a crash" do
+    @box.add_bags!(1)
+    create_storage_location(organization: @org, name: "Drawer", location_type: "drawer", code: "A.1")
+
+    patch settings_path, params: { organization: { bag_separator: "." } }
+
+    assert_redirected_to settings_path
+    assert_equal "-", @org.reload.bag_separator
   end
 
   test "settings show the free bags" do
@@ -401,32 +429,19 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[A-1 A-2], organization["free_bag_codes"]
   end
 
-  test "reassign_ipns in box & bag mode gives stocked parts their bag" do
+  test "reassign_ipns renumbers parts in bags like any other" do
     bag = @box.add_bags!(1).first
     @org.update!(ipn_generation_mode: "manual")
-    part = create_part(organization: @org, category: @category, ipn: "OLD-1")
+    part = create_part(organization: @org, category: @category, ipn: "A-1")
     @org.stock_movements.create!(part: part, storage_location: bag, movement_type: "in", quantity_delta: 3)
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(ipn_generation_mode: "incremental")
+
+    get reassign_ipns_preview_settings_path, as: :json
+    assert_equal [ { "id" => part.id, "name" => part.name, "from" => "A-1", "to" => "MS-00001" } ], response.parsed_body["changes"]
 
     post reassign_ipns_settings_path
 
-    assert_equal "A-1", part.reload.ipn
-  end
-
-  test "reassign_ipns in box & bag mode clears unbagged parts only when asked" do
-    @org.update!(ipn_generation_mode: "manual")
-    part = create_part(organization: @org, category: @category, ipn: "OLD-1")
-    @org.update!(ipn_generation_mode: "box_bag")
-
-    get reassign_ipns_preview_settings_path(clear_unbagged: false), as: :json
-    assert_equal 0, response.parsed_body["changed"]
-    get reassign_ipns_preview_settings_path(clear_unbagged: true), as: :json
-    assert_equal [ 1, 1 ], response.parsed_body.values_at("changed", "cleared")
-
-    post reassign_ipns_settings_path
-    assert_equal "OLD-1", part.reload.ipn
-    post reassign_ipns_settings_path, params: { clear_unbagged: true }
-    assert_nil part.reload.ipn
+    assert_equal [ "MS-00001", bag ], [ part.reload.ipn, part.bag ]
   end
 
   private

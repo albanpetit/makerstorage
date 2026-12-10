@@ -172,10 +172,10 @@ class PartCsvImport
     )
   end
 
-  # Box & bag numbering: a new part takes the bag its row's location names,
+  # Numbered bags: a new part takes the bag its row's location names,
   # when that's a free bag, and no other one (see Part#skip_bag_claim).
   def claim_bag(part, row)
-    return unless organization.ipn_generation_mode == "box_bag" && part.bag_id.nil?
+    return unless organization.bags_enabled? && part.bag_id.nil?
 
     location_name = value(row, :location)
     return if location_name.blank?

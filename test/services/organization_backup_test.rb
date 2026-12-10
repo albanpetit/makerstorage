@@ -181,8 +181,8 @@ class OrganizationBackupTest < ActiveSupport::TestCase
     assert_equal "same pads", restored.alternative_links.sole.note
   end
 
-  test "box & bag numbering comes back with each part in its own bag" do
-    @org.update!(ipn_generation_mode: "box_bag")
+  test "modular storage comes back with each part in its own bag" do
+    @org.update!(bags_enabled: true, bag_separator: ".")
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     bag = box.add_bags!(1).first
     bagged = create_part(organization: @org, category: @category, name: "Bagged part")
@@ -190,12 +190,20 @@ class OrganizationBackupTest < ActiveSupport::TestCase
 
     org = restore(export_zip(@org)).organization
 
-    assert_equal "box_bag", org.ipn_generation_mode
+    assert_equal [ true, "." ], [ org.bags_enabled, org.bag_separator ]
     restored = org.parts.find_by!(name: "Bagged part")
-    assert_equal "A-1", restored.ipn
-    assert_equal org.storage_locations.find_by!(code: "A-1"), restored.bag
+    assert_equal bagged.ipn, restored.ipn
+    assert_equal org.storage_locations.find_by!(code: "A.1"), restored.bag
     assert_equal 1, restored.bag.position
     assert_equal "Box A", restored.bag.parent.name
+  end
+
+  test "a backup from the old box & bag IPN mode comes back as modular storage" do
+    @org.update_columns(ipn_generation_mode: "box_bag", ipn_separator: "_")
+
+    org = restore(export_zip(@org)).organization
+
+    assert_equal [ "incremental", true, "_" ], [ org.ipn_generation_mode, org.bags_enabled, org.bag_separator ]
   end
 
   # A reference left out of TABLES would be copied with the source

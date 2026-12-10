@@ -277,8 +277,8 @@ class PartMergeTest < ActiveSupport::TestCase
     assert_equal "second source", PartAlternative.between(keep, third).note
   end
 
-  test "box & bag: the kept part takes the duplicate's bag when it has none" do
-    @org.update!(ipn_generation_mode: "box_bag")
+  test "modular storage: the kept part takes the duplicate's bag when it has none" do
+    @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     bag = box.add_bags!(1).first
     keep = create_part(organization: @org, category: @category, skip_bag_claim: true)
@@ -289,12 +289,11 @@ class PartMergeTest < ActiveSupport::TestCase
 
     keep.reload
     assert_equal bag, keep.bag
-    assert_equal "A-1", keep.ipn
     assert_equal 4, keep.part_storages.find_by(storage_location: bag).quantity
   end
 
-  test "box & bag: stock in the duplicate's bag moves into the kept part's bag" do
-    @org.update!(ipn_generation_mode: "box_bag")
+  test "modular storage: stock in the duplicate's bag moves into the kept part's bag" do
+    @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     bag, other_bag = box.add_bags!(2)
     keep = create_part(organization: @org, category: @category, bag: bag)
@@ -306,7 +305,6 @@ class PartMergeTest < ActiveSupport::TestCase
 
     keep.reload
     assert_equal bag, keep.bag
-    assert_equal "A-1", keep.ipn
     assert_equal 7, keep.part_storages.find_by(storage_location: bag).quantity
     assert_equal 0, keep.part_storages.find_by(storage_location: other_bag).quantity
     assert_nil other_bag.reload.bag_occupant

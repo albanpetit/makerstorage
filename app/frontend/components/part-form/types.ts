@@ -75,10 +75,10 @@ export interface PartFormData {
   sku: string
   barcode: string
   ipn: string
-  // Box & bag numbering: the chosen bag's id ('' = first free bag on add, no
+  // Modular storage: the chosen bag's id ('' = first free bag on add, no
   // bag on edit). Ignored by the server in the other numbering modes.
   bag_id: string
-  // Box & bag numbering: a box to open a new bag in for this part, when the
+  // Modular storage: a box to open a new bag in for this part, when the
   // operator picks "New bag" rather than an existing one ('' = none).
   new_bag_box_id: string
   manufacturer: string
@@ -275,7 +275,7 @@ export interface AddPartPrefill {
   bag_id?: string
 }
 
-// Box & bag numbering: a bag the part form can put the part in (the free ones,
+// Modular storage: a bag the part form can put the part in (the free ones,
 // plus the part's own). The server sends null when the org numbers parts
 // another way.
 export interface BagOption {
@@ -283,7 +283,7 @@ export interface BagOption {
   code: string
 }
 
-// Box & bag numbering: a box the part form can open a new bag in, with the
+// Modular storage: a box the part form can open a new bag in, with the
 // code that bag will get (and so the part's IPN).
 export interface BagBox {
   id: number

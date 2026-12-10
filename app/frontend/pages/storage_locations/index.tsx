@@ -450,10 +450,13 @@ export default function StorageLocationsIndex({ storage_locations, zone_stock, r
                       </span>
                       <Icon className={`size-4 shrink-0 ${meta.className.split(' ')[1]}`} />
                       {row.location.location_type === 'bag' && row.location.code ? (
-                        <span className={`min-w-0 flex-1 truncate ${row.location.occupant || row.refCount > 0 ? '' : 'text-muted-foreground'}`}>
+                        <span
+                          className={`min-w-0 flex-1 truncate ${row.location.free ? 'text-muted-foreground' : ''}`}
+                          title={row.location.free && row.location.occupant ? t('Free: emptied by {name}', { name: row.location.occupant }) : undefined}
+                        >
                           <span className="font-mono">{row.location.code}</span>
                           <span className="ml-1.5 text-xs text-muted-foreground">
-                            {row.location.occupant ?? (row.refCount > 0 ? '' : t('free'))}
+                            {row.location.free ? t('free') : row.location.occupant ?? ''}
                           </span>
                         </span>
                       ) : (

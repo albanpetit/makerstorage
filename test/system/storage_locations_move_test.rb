@@ -41,7 +41,7 @@ class StorageLocationsMoveTest < ApplicationSystemTestCase
   test "the move dialog fits a phone and offers the box's free bags" do
     box = create_storage_location(organization: @org, name: "Box B", location_type: "box", code: "B")
     bag, free_bag = box.add_bags!(2)
-    @org.update_columns(ipn_generation_mode: "box_bag")
+    @org.update_columns(bags_enabled: true)
     long = create_part(organization: @org, category: @part.category, mpn: "LTST-C281KRKT",
                        name: "Single Color LEDs Single Color LEDs SMD LED Red 631nm 54mcd 130VA")
     PartStorage.create!(part: long, storage_location: bag, quantity: 50)

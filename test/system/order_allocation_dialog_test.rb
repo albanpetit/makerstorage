@@ -12,7 +12,7 @@ class OrderAllocationDialogTest < ApplicationSystemTestCase
     @user = create_user
     @user.update!(locale: "fr")
     @org = @user.organizations.first
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     @box = create_storage_location(organization: @org, name: "Boîte A", location_type: "box", code: "A")
     @box.add_bags!(3)
     @part = create_part(organization: @org, name: "CC0402KRX7R9BB104", mpn: "CC0402KRX7R9BB104", skip_bag_claim: true)
@@ -129,7 +129,7 @@ class OrderAllocationDialogTest < ApplicationSystemTestCase
     end
 
     assert_text "2 nouveaux sachets ajoutés à Boîte B"
-    assert_equal %w[B-3 B-4], [ @part.reload.ipn, second.reload.ipn ]
+    assert_equal %w[B-3 B-4], [ @part.reload.bag.code, second.reload.bag.code ]
     assert_equal [ @part.bag_id ], @line.allocations.reload.map(&:storage_location_id)
   end
 end

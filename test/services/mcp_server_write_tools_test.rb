@@ -134,18 +134,18 @@ class McpServerWriteToolsTest < ActiveSupport::TestCase
     assert_raises_tool_error { call("create_part", "name" => "No location", "category" => "Resistors", "initial_quantity" => 3) }
   end
 
-  test "create_part in box & bag numbering takes the bag its opening stock goes into" do
-    @org.update!(ipn_generation_mode: "box_bag")
+  test "create_part with modular storage takes the bag its opening stock goes into" do
+    @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box", location_type: "box", code: "A")
     bag = box.add_bags!(2).last
 
     data = call("create_part", "name" => "Capacitor 100n", "category" => "Resistors", "initial_quantity" => 10, "location_id" => bag.id)
-    assert_equal bag.code, data[:ipn]
     assert_equal bag, @org.parts.find(data[:id]).bag
+    assert_match(/\AMS-/, data[:ipn])
   end
 
   test "create_part rolls the part back when the opening stock is refused" do
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box", location_type: "box", code: "A")
     bag = box.add_bags!(1).first
     create_part(organization: @org, name: "Occupant", bag: bag)

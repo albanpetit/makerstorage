@@ -524,16 +524,16 @@ class PartsController < ApplicationController
     false
   end
 
-  # The opening stock goes to the chosen zone, else (box & bag numbering) into
-  # the bag the part just took.
-  # Box & bag mode: a new part whose opening stock goes into a chosen zone takes
+  # The opening stock goes to the chosen zone, else (numbered bags) into the
+  # bag the part just took.
+  # Numbered bags: a new part whose opening stock goes into a chosen zone takes
   # that zone's bag when it is one, and no bag at all when the stock goes
   # elsewhere, instead of claiming a free bag it would leave empty.
   def place_in_initial_bag(part)
     return if params[:initial_location_id].blank? || (Quantity.parse(params[:initial_quantity]) || 0) <= 0 || part.bag_id.present?
 
     location = current_organization.storage_locations.find_by(id: params[:initial_location_id])
-    if location&.bag? && current_organization.ipn_generation_mode == "box_bag"
+    if location&.bag? && bags_enabled?
       part.bag = location
     else
       part.skip_bag_claim = true
@@ -621,7 +621,7 @@ class PartsController < ApplicationController
     @part = current_organization.parts.find(params[:id])
   end
 
-  # Box & bag numbering: a part moved to another bag takes the stock it held in
+  # Numbered bags: a part moved to another bag takes the stock it held in
   # its old one along, through the ledger.
   def move_stock_to_new_bag(part, previous_bag)
     quantity = PartStorage.find_by(part: part, storage_location: previous_bag)&.quantity || 0
@@ -645,7 +645,7 @@ class PartsController < ApplicationController
     end
   end
 
-  # Box & bag numbering: the bags another part holds where this part still has
+  # Numbered bags: the bags another part holds where this part still has
   # stock (put there by mistake). Picking a bag of its own for the part takes
   # that stock along, so a shared bag goes back to holding one component.
   def stray_bags_of(part)
@@ -655,39 +655,39 @@ class PartsController < ApplicationController
       .to_a
   end
 
-  def box_bag_mode?
-    current_organization.ipn_generation_mode == "box_bag"
+  def bags_enabled?
+    current_organization.bags_enabled?
   end
 
-  # Box & bag numbering: the bags the part form offers (the free ones, counting
-  # a bag only this part's stock sits in, plus the part's own), or nil when the
-  # organization numbers parts another way.
+  # Numbered bags: the bags the part form offers (the free ones, counting a bag
+  # only this part's stock sits in, plus the part's own), or nil when the
+  # organization doesn't use numbered bags.
   def bag_options(part = nil)
-    return unless box_bag_mode?
+    return unless bags_enabled?
 
     bags = current_organization.free_bags(for_part: part).select(:id, :code).to_a
     bags.unshift(part.bag) if part&.bag && bags.none? { |bag| bag.id == part.bag_id }
     bags.map { |bag| { id: bag.id, code: bag.code } }
   end
 
-  # Box & bag numbering: the boxes the part form can open a new bag in (those
+  # Numbered bags: the boxes the part form can open a new bag in (those
   # with a code, which bags are numbered from), with the code that bag gets.
   def bag_boxes
-    return unless box_bag_mode?
+    return unless bags_enabled?
 
     StorageLocation.next_bag_codes(current_organization).map do |box, next_code|
       { id: box.id, name: box.name, next_code: next_code }
     end
   end
 
-  # Box & bag numbering: `part[new_bag_box_id]` asks for a fresh bag at the end
+  # Numbered bags: `part[new_bag_box_id]` asks for a fresh bag at the end
   # of that box (instead of an existing one), which the part then takes. Runs
   # inside the save's transaction so a refused part leaves no empty bag behind.
   # Returns false, with the reason on the part's errors, when the bag can't be
   # made.
   def take_new_bag(part)
     box_id = params.dig(:part, :new_bag_box_id).presence
-    return true unless box_id && box_bag_mode?
+    return true unless box_id && bags_enabled?
 
     box = current_organization.storage_locations.of_type("box").find_by(id: box_id)
     if box.nil?
@@ -729,10 +729,8 @@ class PartsController < ApplicationController
       owned = current_organization.parameter_definitions.where(id: values.keys.map(&:to_i)).pluck(:id).to_set
       permitted[:parameter_values] = values.select { |id, _| owned.include?(id.to_i) }
     end
-    # In box & bag mode the IPN is the bag's code: pick the bag, not the IPN.
-    # Other modes don't use bags at all.
-    if box_bag_mode?
-      permitted.delete(:ipn)
+    # The bag is picked only when the organization uses numbered bags.
+    if bags_enabled?
       permitted[:bag_id] = permitted[:bag_id].presence if permitted.key?(:bag_id)
     else
       permitted.delete(:bag_id)
@@ -913,6 +911,8 @@ class PartsController < ApplicationController
       category_id: part.category_id,
       footprint_id: part.footprint_id,
       bag_id: part.bag_id,
+      # Modular storage: the bag the part sits in now (nil once emptied).
+      bag_code: part.current_bag&.code,
       tag_ids: part.tag_ids,
       tags: part.tags.map { |tag| { id: tag.id, name: tag.name, color: tag.color } },
       part_suppliers: part.part_suppliers.includes(:supplier).map { |ps| serialize_part_supplier(ps) },

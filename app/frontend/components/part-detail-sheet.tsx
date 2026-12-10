@@ -2,7 +2,7 @@ import { Link, router, useForm } from '@inertiajs/react'
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowDown, ArrowUp, ArrowLeftRight, Cpu, MapPin,
-  Pencil, Printer, Trash2, ExternalLink, Loader2, CircleAlert, HandHelping, History, CloudDownload,
+  Pencil, Printer, Trash2, ExternalLink, Loader2, CircleAlert, HandHelping, History, CloudDownload, ShoppingBag,
 } from 'lucide-react'
 
 import { toast } from 'sonner'
@@ -68,6 +68,8 @@ interface PartDetail {
   id: number
   name: string
   ipn: string | null
+  // Modular storage: the bag the part sits in now.
+  bag_code?: string | null
   mpn: string | null
   sku: string | null
   barcode: string | null
@@ -451,6 +453,12 @@ export function PartDetailSheet({
                       </span>
                       {part.status !== 'active' && (
                         <Badge variant="outline">{LIFECYCLE_META[part.status].label}</Badge>
+                      )}
+                      {part.bag_code && (
+                        <Badge variant="secondary" className="font-mono" title={t('Bag')}>
+                          <ShoppingBag className="size-3" />
+                          {part.bag_code}
+                        </Badge>
                       )}
                     </div>
                     <div className="mt-1 text-sm text-muted-foreground">{part.name}</div>

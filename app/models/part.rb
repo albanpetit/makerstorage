@@ -6,8 +6,9 @@ class Part < ApplicationRecord
   belongs_to :organization
   belongs_to :category
   belongs_to :footprint, optional: true
-  # Box & bag numbering: the bag (a "bag" storage zone) this part occupies; its
-  # code is the part's IPN. See #claim_bag.
+  # Numbered bags (`Organization#bags_enabled`): the bag (a "bag" storage zone)
+  # this part is kept in, or set aside for it until its stock arrives. Has
+  # nothing to do with the IPN. See #claim_bag.
   belongs_to :bag, class_name: "StorageLocation", optional: true, inverse_of: :bag_occupant
 
   has_many :part_storages, dependent: :destroy
@@ -80,7 +81,7 @@ class Part < ApplicationRecord
   attribute :target_stock, Quantity::Type.new
   attribute :pack_size, Quantity::Type.new
 
-  # Box & bag mode: set when a new part's stock goes somewhere other than a bag
+  # Numbered bags: set when a new part's stock goes somewhere other than a bag
   # (an import row, an opening stock on a shelf), so it doesn't take a free bag
   # it would never fill. See #claim_bag.
   attr_accessor :skip_bag_claim
@@ -90,8 +91,8 @@ class Part < ApplicationRecord
   # Assign the internal part number from the org's IPN config once the part is
   # actually being persisted (see #assign_ipn).
   before_create :assign_ipn
-  # Box & bag mode: take the requested bag, or the first free one for a new
-  # part, and stamp its code as the IPN. Before save so it also covers edits.
+  # Numbered bags: take the requested bag, or the first free one for a new
+  # part. Before save so it also covers edits.
   before_save :claim_bag
   # Keeps the Tolerance / Voltage / Power fields and the Value in step with
   # the matching parameters.
@@ -298,7 +299,7 @@ class Part < ApplicationRecord
     update_column(:unit_price, price)
   end
 
-  # Box & bag numbering: whether the part took its bag but none of its units
+  # Numbered bags: whether the part took its bag but none of its units
   # ever went in (no stock there, no movement there since it took it) — a bag
   # set aside, e.g. by "New bags" on an order, waiting for the delivery.
   def bag_unstocked?
@@ -308,13 +309,22 @@ class Part < ApplicationRecord
       !stock_movements.where(storage_location_id: bag_id).where("created_at >= ?", bag_assigned_at || Time.at(0)).exists?
   end
 
-  # Gives the part's bag back (box & bag numbering): the part keeps its stock
-  # records but loses the bag and the IPN that was the bag's code. Leaves any
-  # IPN that isn't the bag's (typed by hand, or from another mode) alone.
-  def release_bag!
+  # The bag the part is in right now: its bag while its stock is there, or
+  # while the bag waits for its first units. nil once it was emptied out of
+  # it (the bag is free again, see Organization#free_bags).
+  def current_bag
     return if bag.nil?
+    return bag if bag_unstocked?
 
-    update_columns(bag_id: nil, bag_assigned_at: nil, ipn: ipn.to_s.casecmp?(bag.code.to_s) ? nil : ipn)
+    bag if part_storages.where(storage_location_id: bag_id).where("quantity > 0").exists?
+  end
+
+  # Gives the part's bag back (numbered bags): the part keeps its stock
+  # records and its IPN, and no longer points at the bag.
+  def release_bag!
+    return if bag_id.nil?
+
+    update_columns(bag_id: nil, bag_assigned_at: nil)
   end
 
   # Methods - Alternatives
@@ -539,7 +549,7 @@ class Part < ApplicationRecord
   # transaction so a failed insert rolls the counter advance back too.
   def assign_ipn
     return if ipn.present? || organization.nil?
-    return if %w[manual box_bag].include?(organization.ipn_generation_mode)
+    return if organization.ipn_generation_mode == "manual"
 
     organization.with_lock do
       sequence = organization.ipn_next_sequence
@@ -557,24 +567,21 @@ class Part < ApplicationRecord
     end
   end
 
-  # In box & bag mode a new part with no IPN of its own takes the first free
-  # bag (none free: the part is created without one). Whenever the bag
-  # changes, the IPN follows its code, and a previous occupant that emptied the
-  # bag gives it up (its leftover empty stock row in the bag is dropped).
+  # With numbered bags on, a new part takes the first free bag (none free: the
+  # part is created without one). A previous occupant that emptied the bag
+  # gives it up (its leftover empty stock row in the bag is dropped). The IPN
+  # is left alone.
   #
   # Runs under the organization's row lock so two parts created at once can't
   # draw the same free bag.
   def claim_bag
     return if organization.nil?
 
-    auto = new_record? && !skip_bag_claim && bag_id.nil? && ipn.blank? && organization.ipn_generation_mode == "box_bag"
+    auto = new_record? && !skip_bag_claim && bag_id.nil? && organization.bags_enabled?
     return unless auto || will_save_change_to_bag_id?
 
     organization.with_lock do
-      if auto
-        taken_ipns = organization.parts.where.not(ipn: nil).pluck(:ipn).map(&:downcase).to_set
-        self.bag = organization.free_bags.find { |candidate| taken_ipns.exclude?(candidate.code.to_s.downcase) || candidate.bag_occupant }
-      end
+      self.bag = organization.free_bags.first if auto
       next unless will_save_change_to_bag_id?
 
       if bag
@@ -583,11 +590,8 @@ class Part < ApplicationRecord
           PartStorage.where(part: previous, storage_location: bag, quantity: 0).delete_all
           previous.release_bag!
         end
-        self.ipn = bag.code
         self.bag_assigned_at = Time.current
       else
-        old_code = StorageLocation.where(id: bag_id_in_database).pick(:code)
-        self.ipn = nil if old_code && ipn.to_s.casecmp?(old_code)
         self.bag_assigned_at = nil
       end
     end
@@ -598,8 +602,6 @@ class Part < ApplicationRecord
       errors.add(:bag, :bag_other_organization)
     elsif organization && !organization.free_bags(for_part: self).exists?(id: bag.id)
       errors.add(:bag, :bag_taken, code: bag.code)
-    elsif organization.parts.where("LOWER(ipn) = ?", bag.code.to_s.downcase).where.not(id: id).where.not(bag_id: bag.id).exists?
-      errors.add(:bag, :bag_is_other_ipn, code: bag.code)
     end
   end
 

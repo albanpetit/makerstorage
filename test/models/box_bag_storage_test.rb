@@ -1,12 +1,12 @@
 require "test_helper"
 
-# Box & bag numbering (Organization ipn_generation_mode "box_bag"): bags are
-# numbered zones inside a coded box, and a part's IPN is the code of its bag.
+# Modular storage (Organization#bags_enabled): bags are numbered zones inside a
+# coded box, one component each. The part's IPN never depends on its bag.
 class BoxBagStorageTest < ActiveSupport::TestCase
   setup do
     # A signed-up user's own organization, so it has the owner updates need.
     @org = create_user.organizations.first
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     @box_a = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     @box_b = create_storage_location(organization: @org, name: "Box B", location_type: "box", code: "B")
   end
@@ -36,12 +36,12 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     bag_1, bag_2, bag_3 = @box_a.add_bags!(3)
     bagged = create_part(organization: @org, name: "Bagged") # takes A-1
     assert_equal bag_1, bagged.bag
-    # Stocked in a bag without holding it (e.g. before box & bag numbering).
+    # Stocked in a bag without holding it (e.g. before modular storage).
     loose = create_part(organization: @org, name: "Loose", skip_bag_claim: true)
-    @org.update_columns(ipn_generation_mode: "manual")
+    @org.update_columns(bags_enabled: false)
     stock(loose, bag_2, 2)
     stock(loose, bag_3, 5)
-    @org.update_columns(ipn_generation_mode: "box_bag")
+    @org.update_columns(bags_enabled: true)
     shelf = create_storage_location(organization: @org, location_type: "shelf")
     unbagged = create_part(organization: @org, name: "Shelf only", skip_bag_claim: true)
     stock(unbagged, shelf, 4)
@@ -75,8 +75,8 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal({ assigned: 1, created: 2, kept: 1, without_bag: 0 }, order.allocate_lines_to_bags!(new_bags_in: @box_b))
 
     assert_equal [ bag_1.id ], lines[bagged].allocations.reload.map(&:storage_location_id)
-    assert_equal [ "B-1", "B-1" ], [ bare.reload.ipn, bare.bag.code ]
-    assert_equal [ "B-2", "B-2" ], [ typed.reload.ipn, typed.bag.code ]
+    assert_equal "B-1", bare.reload.bag.code
+    assert_equal [ "OLD-1", "B-2" ], [ typed.reload.ipn, typed.bag.code ]
     assert_equal [ [ bare.bag_id, 10 ] ], lines[bare].allocations.reload.map { |a| [ a.storage_location_id, a.quantity ] }
     assert_equal [ typed.bag_id ], lines[typed].allocations.reload.map(&:storage_location_id)
     assert_nil split.reload.bag
@@ -102,10 +102,10 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     holder = create_part(organization: @org, name: "Holder") # takes A-1
     assert_equal bag_1, holder.bag
     part = create_part(organization: @org, name: "Former occupant", skip_bag_claim: true)
-    @org.update_columns(ipn_generation_mode: "manual")
+    @org.update_columns(bags_enabled: false)
     stock(part, bag_1, 8)
     stock(part, bag_2, 1)
-    @org.update_columns(ipn_generation_mode: "box_bag")
+    @org.update_columns(bags_enabled: true)
 
     order = create_order(organization: @org)
     line = order.order_lines.create!(part: part, quantity: 3)
@@ -126,19 +126,20 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_includes bag.errors[:parent].join, "needs a code"
   end
 
-  test "a box holding bags keeps its code, and renaming it renames its bags and their parts' IPNs" do
+  test "a box holding bags keeps its code, and renaming it renames its bags but no IPN" do
     bag = @box_a.add_bags!(1).first
     part = create_part(organization: @org)
-    assert_equal "A-1", part.reload.ipn
+    ipn = part.reload.ipn
+    assert_equal bag, part.bag
 
     assert_not @box_a.update(code: "")
     assert @box_a.update(code: "Z")
 
     assert_equal "Z-1", bag.reload.code
-    assert_equal "Z-1", part.reload.ipn
+    assert_equal ipn, part.reload.ipn
   end
 
-  test "a new part takes the first free bag, box by box, and its code as IPN" do
+  test "a new part takes the first free bag, box by box, and keeps its own IPN" do
     @box_b.add_bags!(1)
     @box_a.add_bags!(2)
 
@@ -146,16 +147,23 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     second = create_part(organization: @org)
     third = create_part(organization: @org)
 
-    assert_equal %w[A-1 A-2 B-1], [ first, second, third ].map { |part| part.reload.ipn }
-    assert_equal "A-1", first.bag.code
+    assert_equal %w[A-1 A-2 B-1], [ first, second, third ].map { |part| part.reload.bag.code }
+    assert_equal %w[MS-00001 MS-00002 MS-00003], [ first, second, third ].map(&:ipn)
     assert_not_nil first.bag_assigned_at
   end
 
-  test "with no free bag a new part is created without an IPN" do
+  test "a typed IPN doesn't stop a new part from taking a bag" do
+    @box_a.add_bags!(1)
+    part = create_part(organization: @org, ipn: "MINE-1")
+
+    assert_equal [ "A-1", "MINE-1" ], [ part.reload.bag.code, part.ipn ]
+  end
+
+  test "with no free bag a new part is created without a bag, IPN as usual" do
     part = create_part(organization: @org)
 
     assert_nil part.bag
-    assert_nil part.ipn
+    assert_equal "MS-00001", part.ipn
   end
 
   test "a part that hasn't been stocked yet keeps its bag" do
@@ -163,7 +171,7 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     create_part(organization: @org)
 
     assert_empty @org.free_bags
-    assert_nil create_part(organization: @org).ipn
+    assert_nil create_part(organization: @org).bag
   end
 
   test "an emptied bag is free again and goes to the next new part" do
@@ -174,14 +182,15 @@ class BoxBagStorageTest < ActiveSupport::TestCase
 
     stock(old, bag, -10)
     assert_equal [ bag ], @org.free_bags.to_a
-    # The old part keeps its bag until another part takes it...
-    assert_equal "A-1", old.reload.ipn
+    # Free right away: the old part is no longer in it...
+    assert_nil old.reload.current_bag
+    old_ipn = old.ipn
 
     new_part = create_part(organization: @org)
 
-    assert_equal "A-1", new_part.reload.ipn
+    assert_equal bag, new_part.reload.bag
     assert_nil old.reload.bag
-    assert_nil old.ipn
+    assert_equal old_ipn, old.ipn
     # ...and its empty stock row in the bag goes away.
     assert_not PartStorage.exists?(part: old, storage_location: bag)
   end
@@ -212,14 +221,15 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     line = order.order_lines.create!(part: part, quantity: 10)
     order.allocate_lines_to_bags!(new_bags_in: @box_b) # part takes B-1
     taken = part.reload.bag
-    assert_equal "B-1", part.ipn
+    assert_equal "B-1", taken.code
+    ipn = part.ipn
 
     target = reserved # A-1, free
     line.allocations.destroy_all
     line.allocations.create!(storage_location: target, quantity: 10)
     line.follow_allocated_bag!
 
-    assert_equal [ target, "A-1" ], [ part.reload.bag, part.ipn ]
+    assert_equal [ target, ipn ], [ part.reload.bag, part.ipn ]
     assert_includes @org.free_bags, taken
   end
 
@@ -277,9 +287,9 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     stock(first, bag1, 5)
     # The first part's stock lands in the second's bag before the second gives it up.
     second.update!(bag: nil)
-    @org.update!(ipn_generation_mode: "incremental")
+    @org.update!(bags_enabled: false)
     stock(first, bag2, 5)
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
 
     assert_empty @org.free_bags
     assert_nil create_part(organization: @org).bag
@@ -310,7 +320,7 @@ class BoxBagStorageTest < ActiveSupport::TestCase
   end
 
   test "a bag from another organization is refused" do
-    other_org = create_organization(ipn_generation_mode: "box_bag")
+    other_org = create_organization(bags_enabled: true)
     foreign_box = create_storage_location(organization: other_org, location_type: "box", code: "A")
     foreign_bag = foreign_box.add_bags!(1).first
 
@@ -321,37 +331,37 @@ class BoxBagStorageTest < ActiveSupport::TestCase
   end
 
   test "bags of another organization are never offered" do
-    other_org = create_organization(ipn_generation_mode: "box_bag")
+    other_org = create_organization(bags_enabled: true)
     create_storage_location(organization: other_org, location_type: "box", code: "A").add_bags!(2)
 
     assert_empty @org.free_bags
-    assert_nil create_part(organization: @org).ipn
+    assert_nil create_part(organization: @org).bag
   end
 
-  test "moving a part to another bag changes its IPN" do
+  test "moving a part to another bag keeps its IPN" do
     bag1, bag2 = @box_a.add_bags!(2)
     part = create_part(organization: @org, bag: bag1)
-    assert_equal "A-1", part.reload.ipn
+    ipn = part.reload.ipn
 
     part.update!(bag: bag2)
-    assert_equal "A-2", part.reload.ipn
+    assert_equal [ bag2, ipn ], [ part.reload.bag, part.ipn ]
     assert_includes @org.free_bags, bag1
 
     part.update!(bag: nil)
-    assert_nil part.reload.ipn
+    assert_equal ipn, part.reload.ipn
   end
 
-  test "deleting a bag releases its part" do
+  test "deleting a bag releases its part, which keeps its IPN" do
     bag = @box_a.add_bags!(1).first
     part = create_part(organization: @org)
 
     bag.destroy!
 
     assert_nil part.reload.bag_id
-    assert_nil part.ipn
+    assert_equal "MS-00001", part.ipn
   end
 
-  test "other numbering modes ignore bags" do
+  test "without modular storage a new part takes no bag" do
     org = create_organization
     create_storage_location(organization: org, location_type: "box", code: "A").add_bags!(1)
 
@@ -360,26 +370,69 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_match(/\AMS-/, part.ipn)
   end
 
-  test "changing the separator recodes the bags and their parts" do
+  test "stock put in a bag makes it the bag of a part that has none, or left its own empty" do
+    bag1, bag2 = @box_a.add_bags!(2)
+    part = create_part(organization: @org, skip_bag_claim: true)
+
+    stock(part, bag1, 5)
+    assert_equal bag1, part.reload.bag
+
+    stock(part, bag1, -5)
+    stock(part, bag2, 3)
+    assert_equal bag2, part.reload.bag
+    assert_includes @org.free_bags, bag1
+  end
+
+  test "stock put in a second bag leaves a part in the bag it still fills" do
+    bag1, bag2 = @box_a.add_bags!(2)
+    part = create_part(organization: @org, skip_bag_claim: true)
+    stock(part, bag1, 5)
+
+    stock(part, bag2, 3)
+
+    assert_equal bag1, part.reload.bag
+  end
+
+  test "stock put in an emptied bag takes it from the part that left it" do
+    bag = @box_a.add_bags!(1).first
+    old = create_part(organization: @org)
+    stock(old, bag, 4)
+    stock(old, bag, -4)
+    newcomer = create_part(organization: @org, skip_bag_claim: true)
+
+    stock(newcomer, bag, 2)
+
+    assert_equal bag, newcomer.reload.bag
+    assert_nil old.reload.bag
+    assert_not PartStorage.exists?(part: old, storage_location: bag)
+  end
+
+  test "stock can't go into a bag set aside for a part still waiting for it" do
+    bag = @box_a.add_bags!(1).first
+    create_part(organization: @org) # takes A-1, not stocked yet
+    other = create_part(organization: @org, skip_bag_claim: true)
+
+    movement = @org.stock_movements.build(part: other, storage_location: bag, movement_type: "in", quantity_delta: 1)
+    assert_not movement.valid?
+    assert_includes movement.errors[:storage_location].join, "A-1"
+  end
+
+  test "changing the bag separator recodes the bags, not the IPNs" do
     bag = @box_a.add_bags!(1).first
     part = create_part(organization: @org)
 
-    @org.update!(ipn_separator: ".")
+    @org.update!(bag_separator: ".")
 
     assert_equal "A.1", bag.reload.code
-    assert_equal "A.1", part.reload.ipn
+    assert_equal "MS-00001", part.reload.ipn
   end
 
-  test "renaming a box onto codes another part already has as IPN is refused" do
+  test "changing the IPN separator leaves the bags alone" do
     bag = @box_a.add_bags!(1).first
-    occupant = create_part(organization: @org)
-    other = create_part(organization: @org, ipn: "b-1")
 
-    assert_not @box_a.update(code: "B")
-    assert_includes @box_a.errors[:code].join, "B-1"
+    @org.update!(ipn_separator: ".")
+
     assert_equal "A-1", bag.reload.code
-    assert_equal "A-1", occupant.reload.ipn
-    assert_equal "b-1", other.reload.ipn
   end
 
   test "renaming a box onto another zone's codes is refused" do
@@ -390,103 +443,44 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_includes @box_a.errors[:code].join, "C-1"
   end
 
-  test "changing the separator onto codes already in use is refused" do
+  test "a bag code may equal a part's IPN" do
     @box_a.add_bags!(1)
-    create_part(organization: @org)
+    create_part(organization: @org, ipn: "c-1")
+
+    assert @box_a.update(code: "C")
+  end
+
+  test "changing the bag separator onto codes already in use is refused" do
+    @box_a.add_bags!(1)
     create_storage_location(organization: @org, name: "Drawer", location_type: "drawer", code: "A.1")
 
-    assert_not @org.update(ipn_separator: ".")
-    assert_includes @org.errors[:ipn_separator].join, "A.1"
+    assert_not @org.update(bag_separator: ".")
+    assert_includes @org.errors[:bag_separator].join, "A.1"
     assert_equal "A-1", @box_a.children.bags.first.code
   end
 
-  test "reassigning IPNs gives stocked parts the bags they sit in" do
-    bag1, bag2 = @box_a.add_bags!(2)
-    @org.update!(ipn_generation_mode: "incremental")
-    in_bag = create_part(organization: @org)
-    elsewhere = create_part(organization: @org)
-    stock(in_bag, bag2, 4)
-    stock(elsewhere, create_storage_location(organization: @org, location_type: "shelf"), 4)
-    @org.update!(ipn_generation_mode: "box_bag")
-
-    assert_equal 2, @org.reassign_ipns!(clear_unbagged: true)
-
-    assert_equal bag2, in_bag.reload.bag
-    assert_equal "A-2", in_bag.ipn
-    assert_nil elsewhere.reload.ipn
-    assert_includes @org.free_bags, bag1
-  end
-
-  test "reassigning IPNs moves a part out of a bag it left empty into the bag holding its stock" do
-    reserved, = @box_a.add_bags!(1)
-    elsewhere, = @box_b.add_bags!(1)
-    part = create_part(organization: @org) # took A-1, received into B-1 instead
-    stock(part, elsewhere, 10)
-    stays = create_part(organization: @org, skip_bag_claim: true)
-    stays_bag, = @box_b.add_bags!(1)
-    stays.update!(bag: stays_bag)
-    stock(stays, stays_bag, 3)
-
-    assert_equal 1, @org.reassign_ipns!
-
-    assert_equal [ elsewhere, "B-1" ], [ part.reload.bag, part.ipn ]
-    assert_equal [ stays_bag, "B-2" ], [ stays.reload.bag, stays.ipn ]
-    assert_equal reserved, @org.free_bags.first
-  end
-
-  test "reassigning IPNs keeps the reference of parts without a bag by default" do
-    bag = @box_a.add_bags!(1).first
-    @org.update!(ipn_generation_mode: "incremental")
-    in_bag = create_part(organization: @org)
-    elsewhere = create_part(organization: @org)
-    old_ipn = elsewhere.ipn
-    stock(in_bag, bag, 2)
-    @org.update!(ipn_generation_mode: "box_bag")
-
-    assert_equal 1, @org.reassign_ipns!
-
-    assert_equal "A-1", in_bag.reload.ipn
-    assert_equal old_ipn, elsewhere.reload.ipn
-    assert_nil elsewhere.bag
-  end
-
-  test "reassigning IPNs clears a kept reference that a bag code takes over" do
+  test "reassigning IPNs numbers every part, bag or not, and moves no bag" do
     bag = @box_a.add_bags!(1).first
     @org.update!(ipn_generation_mode: "manual")
-    squatter = create_part(organization: @org, ipn: "a-1")
-    in_bag = create_part(organization: @org, ipn: "OLD")
+    in_bag = create_part(organization: @org, ipn: "A-1")
     stock(in_bag, bag, 2)
-    @org.update!(ipn_generation_mode: "box_bag")
+    loose = create_part(organization: @org, ipn: "OLD", skip_bag_claim: true)
+    @org.update!(ipn_generation_mode: "incremental")
 
     assert_equal 2, @org.reassign_ipns!
 
-    assert_equal "A-1", in_bag.reload.ipn
-    assert_nil squatter.reload.ipn
+    assert_equal [ "MS-00001", bag ], [ in_bag.reload.ipn, in_bag.bag ]
+    assert_equal [ "MS-00002", nil ], [ loose.reload.ipn, loose.bag ]
   end
 
   test "the reassignment plan shows the changes without writing them" do
-    bag = @box_a.add_bags!(1).first
     @org.update!(ipn_generation_mode: "manual")
-    holder = create_part(organization: @org, ipn: "A-1", bag: bag)
-    in_bag = create_part(organization: @org, ipn: "OLD")
-    stock(in_bag, @box_a.add_bags!(1).first, 2)
-    untouched = create_part(organization: @org, ipn: "KEEP")
-    @org.update!(ipn_generation_mode: "box_bag")
+    part = create_part(organization: @org, ipn: "A-1")
+    @org.update!(ipn_generation_mode: "incremental")
 
-    entries = @org.ipn_reassignment_plan[:entries].index_by { |entry| entry[:part] }
+    entry = @org.ipn_reassignment_plan[:entries].sole
 
-    assert_not entries[holder][:changed]
-    assert_equal [ "OLD", "A-2", true ], entries[in_bag].values_at(:from, :to, :changed)
-    assert entries[in_bag][:takes_bag]
-    assert_not entries[untouched][:changed]
-    assert_equal [ "KEEP", nil ], @org.ipn_reassignment_plan(clear_unbagged: true)[:entries].find { |e| e[:part] == untouched }.values_at(:from, :to)
-    assert_equal "OLD", in_bag.reload.ipn
-    assert_nil in_bag.bag
-  end
-
-  test "ipn_preview lists the next free bags" do
-    @box_a.add_bags!(3)
-
-    assert_equal({ next: "A-1", examples: %w[A-2 A-3] }, @org.ipn_preview(example_count: 2))
+    assert_equal [ "A-1", "MS-00001", true ], entry.values_at(:from, :to, :changed)
+    assert_equal "A-1", part.reload.ipn
   end
 end

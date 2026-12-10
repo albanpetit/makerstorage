@@ -232,18 +232,18 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     sign_in @user
 
     zones = ->(org_mode) do
-      @org.update_columns(ipn_generation_mode: org_mode)
+      @org.update_columns(bags_enabled: org_mode)
       get order_path(order)
       page = JSON.parse(@response.body[/data-page="app" type="application\/json"[^>]*>(.*?)<\/script>/m, 1])
       page["props"]["storage_locations"].index_by { |zone| zone["name"] }
     end
 
-    box_bag = zones.call("box_bag")
+    box_bag = zones.call(true)
     assert_equal "A-3", box_bag["Box A"]["next_bag_code"]
     assert_not box_bag["Bag A-1"].key?("next_bag_code")
     assert box_bag["Bag A-1"].key?("parent_id")
 
-    assert_not zones.call("manual")["Box A"].key?("next_bag_code")
+    assert_not zones.call(false)["Box A"].key?("next_bag_code")
   end
 
   test "does not expose another organization's order" do
@@ -497,7 +497,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "assign_bags fills unsplit lines from the bags their parts are in" do
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     bag = box.add_bags!(1).first
     bagged = create_part(organization: @org, category: @category, name: "Bagged")
@@ -515,7 +515,7 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "assign_new_bags adds a bag in the chosen box for each part without one" do
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     order = create_order(organization: @org, supplier: @supplier, reference: "PO-NEW")
     line = order.order_lines.create!(part: @part, quantity: 4)
@@ -531,11 +531,11 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to order_path(order)
     assert_equal "1 new bag added to Box A for a component without one.", flash[:notice]
-    assert_equal "A-1", @part.reload.ipn
+    assert_equal "A-1", @part.reload.bag.code
     assert_equal [ [ @part.bag_id, 4 ] ], line.allocations.map { |a| [ a.storage_location_id, a.quantity ] }
   end
 
-  test "assign_new_bags needs box & bag numbering and a coded box of the organization" do
+  test "assign_new_bags needs modular storage and a coded box of the organization" do
     box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     order = create_order(organization: @org, supplier: @supplier, reference: "PO-NEW2")
     order.order_lines.create!(part: @part, quantity: 4)
@@ -545,9 +545,9 @@ class OrdersControllerTest < ActionDispatch::IntegrationTest
     page = JSON.parse(@response.body[/data-page="app" type="application\/json"[^>]*>(.*?)<\/script>/m, 1])
     assert_nil page["props"]["bag_plan"]
     post assign_new_bags_order_path(order), params: { box_id: box.id }
-    assert_match(/Box & bag/, flash[:alert])
+    assert_match(/modular storage/, flash[:alert])
 
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     foreign = create_storage_location(organization: create_organization, name: "Foreign", location_type: "box", code: "Z")
     uncoded = create_storage_location(organization: @org, name: "No code", location_type: "box")
     [ foreign, uncoded ].each do |target|

@@ -42,11 +42,11 @@ class OrdersController < ApplicationController
       # for the Mouser supplier (its lines carry Mouser part numbers).
       mouser_cart_enabled: current_organization.mouser_order_configured? && @order.supplier.catalog_provider == "mouser",
       # Storage zones (flat, with parent_id) for the tree picker used to target
-      # where received components land. In box & bag mode, coded boxes carry
+      # where received components land. With numbered bags, coded boxes carry
       # the code of their next bag so the picker can offer a new one.
       storage_locations: serialize_storage_locations_with_next_bags,
-      # Box & bag numbering: how "New bags" would treat the lines.
-      bag_plan: (@order.bag_plan if current_organization.ipn_generation_mode == "box_bag" && @order.editable?)
+      # Numbered bags: how "New bags" would treat the lines.
+      bag_plan: (@order.bag_plan if current_organization.bags_enabled? && @order.editable?)
     }
   end
 
@@ -223,15 +223,15 @@ class OrdersController < ApplicationController
     redirect_to order_path(@order), alert: e.record.errors.full_messages.to_sentence
   end
 
-  # "New bags" (box & bag numbering): like #assign_bags, and every line whose
+  # "New bags" (numbered bags): like #assign_bags, and every line whose
   # part has no bag yet gets a new bag in the chosen box, which the part takes.
   def assign_new_bags
     unless @order.editable?
       redirect_to order_path(@order), alert: t("flash.orders.this_order_is_and_can_no", status: t("order_statuses.#{@order.status}"))
       return
     end
-    unless current_organization.ipn_generation_mode == "box_bag"
-      redirect_to order_path(@order), alert: t("flash.orders.new_bags_need_box_bag_mode")
+    unless current_organization.bags_enabled?
+      redirect_to order_path(@order), alert: t("flash.orders.new_bags_need_numbered_bags")
       return
     end
 
@@ -550,7 +550,7 @@ class OrdersController < ApplicationController
   end
 
   def serialize_storage_locations_with_next_bags
-    next_bag_codes = current_organization.ipn_generation_mode == "box_bag" ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
+    next_bag_codes = current_organization.bags_enabled? ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
     current_organization.storage_locations.alphabetical.map do |location|
       serialize_storage_location(location, next_bag_code: next_bag_codes[location.id])
     end

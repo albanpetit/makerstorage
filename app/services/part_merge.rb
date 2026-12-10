@@ -28,8 +28,8 @@
 #   details      the kept part's own details win; its blank fields (MPN, SKU,
 #                barcode, manufacturer, value, footprint, description, price…)
 #                are filled from the duplicates, in the order given
-#   bags         box & bag numbering: a kept part without a bag takes the first
-#                duplicate's bag (and its code as IPN); stock left in the other
+#   bags         numbered bags: a kept part without a bag takes the first
+#                duplicate's bag; stock left in the other
 #                duplicates' bags is moved into the kept part's bag through the
 #                ledger, so each bag still holds one component
 #
@@ -239,7 +239,7 @@ class PartMerge
       threshold = duplicates.map(&:min_stock_threshold).max
       updates[:min_stock_threshold] = threshold if threshold.positive?
     end
-    if keep.ipn.blank? && keep.bag_id.nil? && organization.ipn_generation_mode != "box_bag"
+    if keep.ipn.blank?
       updates[:ipn] = duplicates.filter_map { |duplicate| duplicate.ipn.presence }.first
     end
     updates.compact!
@@ -250,11 +250,11 @@ class PartMerge
     keep.update_columns(updates.merge(updated_at: Time.current))
   end
 
-  # Box & bag numbering: the kept part takes a duplicate's bag when it has none;
+  # Numbered bags: the kept part takes a duplicate's bag when it has none;
   # otherwise the stock left in that bag joins the kept part's own bag.
   def take_bag(bag)
     if keep.bag_id.nil?
-      keep.update_columns(bag_id: bag.id, bag_assigned_at: Time.current, ipn: bag.code)
+      keep.update_columns(bag_id: bag.id, bag_assigned_at: Time.current)
       return
     end
 

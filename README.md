@@ -23,6 +23,7 @@ An inventory manager purpose-built for electronic components. It started as a to
 
 **Stock**
 - **Storage zones**: a location tree (room → cabinet → shelf → bench → drawer → box), with stock per zone and moves between zones
+- **Modular storage** (optional): add numbered compartments to a box as deliveries arrive (A-1, A-2…), one part each; a new part or an order's new lines get the next free one, and a compartment is free again as soon as it's empty. Part numbers (IPN) never depend on where a part is stored
 - **Ledger**: every quantity change is an append-only stock movement
 - **Units**: count parts by the piece, or wire, filament and solder in meters, grams or liters (up to three decimals), with a "+1 pack" shortcut
 - **Scanning**: look up parts and zones from a phone camera, a webcam or a hardware scanner, even offline: counts and bag receipts wait on the device and are sent once the server answers again
@@ -214,7 +215,7 @@ storage zones, and give an inventory overview.
 If you tick *Allow changes*, Claude can also write: take stock in or out, move
 it between zones, record a count, create or edit a part, and create a draft
 project from a list of components. Every change goes through the same rules as
-the app (no negative stock, one part per bag, unique MPN/SKU) and lands in the
+the app (no negative stock, one part per compartment in modular storage, unique MPN/SKU) and lands in the
 stock ledger under your name, with the assistant's name in the reason
 ("Used for the workshop (via Claude)"). Nothing can be deleted from Claude.
 

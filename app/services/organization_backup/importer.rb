@@ -98,7 +98,14 @@ module OrganizationBackup
     end
 
     def create_organization(attributes)
-      organization = Organization.new(attributes.slice(*ORGANIZATION_ATTRIBUTES))
+      attributes = attributes.slice(*ORGANIZATION_ATTRIBUTES)
+      # Backups made before modular storage became its own setting: the old
+      # "box_bag" IPN mode turns into modular storage with incremental IPNs.
+      if attributes["ipn_generation_mode"] == "box_bag"
+        attributes = attributes.merge("ipn_generation_mode" => "incremental", "bags_enabled" => true,
+                                      "bag_separator" => attributes["ipn_separator"].to_s)
+      end
+      organization = Organization.new(attributes)
       organization.name = @name if @name
       organization.personal = false
       # A restored organization isn't new: no template offer or first steps.
