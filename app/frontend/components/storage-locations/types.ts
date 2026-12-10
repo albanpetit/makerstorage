@@ -11,9 +11,12 @@ export interface StorageLocationRecord {
   // Stock rows and units held directly in this zone (sub-zones not included).
   refs: number
   units: number
-  // A bag's holder, "value · name" (box & bag numbering); null when free.
+  // A bag's holder, "value · name" (modular storage); null when free.
   occupant?: string | null
-  // Box & bag numbering: on a coded box, the code its next bag gets.
+  // A bag a new part would take: no holder, or its holder was emptied out of
+  // it (the holder keeps it, and its IPN, until another part takes it).
+  free?: boolean | null
+  // Modular storage: on a coded box, the code its next bag gets.
   next_bag_code?: string
 }
 

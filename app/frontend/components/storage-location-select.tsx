@@ -39,7 +39,7 @@ export interface StorageLocationOption {
   code?: string | null
   // Extra text at the end of the row (e.g. the quantity stored there).
   hint?: string
-  // Box & bag numbering: on a coded box, the code its next bag gets. Boxes
+  // Modular storage: on a coded box, the code its next bag gets. Boxes
   // carrying one are offered as "New bag" entries when `allowNewBag` is on.
   next_bag_code?: string
   // Extra words the search matches (e.g. what a bag holds).

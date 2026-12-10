@@ -88,6 +88,8 @@ export default function SettingsIndex({
       default_loan_days: organization.default_loan_days,
       consumption_window_days: organization.consumption_window_days,
       threshold_cover_days: organization.threshold_cover_days,
+      bags_enabled: organization.bags_enabled,
+      bag_separator: organization.bag_separator,
     },
   })
 
@@ -158,7 +160,7 @@ export default function SettingsIndex({
               <IpnSection form={ipnForm} organization={organization} separators={ipn_separators} />
             )}
 
-            {section === 'inventory' && <InventorySection form={inventoryForm} />}
+            {section === 'inventory' && <InventorySection form={inventoryForm} organization={organization} separators={ipn_separators} />}
 
             {section === 'notifications' && (
               <NotificationsSection form={notificationsForm} available={email_notifications_available} />

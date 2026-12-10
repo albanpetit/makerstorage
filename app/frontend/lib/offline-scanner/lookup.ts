@@ -36,7 +36,7 @@ export interface ScannedZone {
   contents: Array<{ id: number; reference: string; name: string; quantity: number }>
   // The stocktake already counting this zone, if any (never known offline).
   stocktake: { id: number; reference: string | null } | null
-  // Box & bag numbering: an empty bag no part holds yet, which the scanner
+  // Modular storage: an empty bag no part holds yet, which the scanner
   // offers to fill (never known offline).
   free_bag?: boolean
 }

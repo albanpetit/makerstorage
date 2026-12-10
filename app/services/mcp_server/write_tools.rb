@@ -229,11 +229,11 @@ class McpServer
       location = location_argument(arguments, "location")
       raise ToolError, "Give the location of the opening stock (location or location_id)" if quantity.positive? && location.nil?
 
-      # Box & bag numbering: opening stock in a bag makes it the part's bag;
+      # Numbered bags: opening stock in a bag makes it the part's bag;
       # anywhere else, the part mustn't take a free bag it will never fill
       # (same rules as the add-part form).
       if quantity.positive?
-        if location.bag? && organization.ipn_generation_mode == "box_bag"
+        if location.bag? && organization.bags_enabled?
           part.bag = location
         else
           part.skip_bag_claim = true

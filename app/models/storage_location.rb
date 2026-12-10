@@ -21,8 +21,7 @@ class StorageLocation < ApplicationRecord
   has_many :order_line_allocations, dependent: :restrict_with_error
   # Only the default zone for returns: the loan outlives the zone.
   has_many :loan_lines, dependent: :nullify
-  # Box & bag numbering: the part whose IPN is this bag's code (see
-  # #release_bag_occupant, which also clears that IPN when the bag goes away).
+  # Numbered bags: the part kept in this bag, or waiting for it (Part#bag).
   has_one :bag_occupant, class_name: "Part", foreign_key: :bag_id, inverse_of: :bag, dependent: :nullify
 
   # Constants
@@ -33,7 +32,6 @@ class StorageLocation < ApplicationRecord
   # Ahead of the dependent: :nullify above, while the occupant is still linked.
   before_destroy :release_bag_occupant, prepend: true, if: :bag?
   after_update :renumber_bags, if: -> { box? && saved_change_to_code? }
-  after_update :sync_occupant_ipn, if: -> { bag? && saved_change_to_code? }
 
   # Validations
   validates :name, presence: true, length: { minimum: 1, maximum: 100 }
@@ -66,20 +64,20 @@ class StorageLocation < ApplicationRecord
     scope.select(:id, :name, :parent_id).index_by(&:id)
   end
 
-  # A bag's code: its box's code and its number, joined with the org's IPN
+  # A bag's code: its box's code and its number, joined with the org's bag
   # separator ("A-3").
   def self.bag_code(box_code, position, separator)
     "#{box_code}#{separator}#{position}"
   end
 
-  # Box & bag numbering: the code the next bag of each coded box would get
+  # Numbered bags: the code the next bag of each coded box would get
   # (box => "A-4"), for pickers that offer a new bag. Boxes without a code
   # can't hold bags, so they're left out.
   def self.next_bag_codes(organization)
     boxes = organization.storage_locations.of_type("box").where.not(code: [ nil, "" ]).alphabetical.to_a
     last_positions = organization.storage_locations.bags.where(parent_id: boxes.map(&:id)).group(:parent_id).maximum(:position)
     boxes.to_h do |box|
-      [ box, bag_code(box.code, last_positions.fetch(box.id, 0).to_i + 1, organization.ipn_separator) ]
+      [ box, bag_code(box.code, last_positions.fetch(box.id, 0).to_i + 1, organization.bag_separator) ]
     end
   end
 
@@ -150,7 +148,7 @@ class StorageLocation < ApplicationRecord
     return unless parent&.box?
 
     self.position ||= (parent.children.bags.where.not(id: id).maximum(:position) || 0) + 1
-    self.code = self.class.bag_code(parent.code, position, organization&.ipn_separator)
+    self.code = self.class.bag_code(parent.code, position, organization&.bag_separator)
     self.name = "Bag #{code}" if name.blank?
   end
 
@@ -168,21 +166,17 @@ class StorageLocation < ApplicationRecord
     end
   end
 
-  # A renamed box recodes its bags (and their parts' IPNs) directly: refuse a
-  # code that would give one of them a code or IPN already in use.
+  # A renamed box recodes its bags directly: refuse a
+  # code that would give one of them a code already in use.
   def bag_codes_stay_unique
-    renames = children.bags.includes(:bag_occupant).to_h { |bag| [ bag, self.class.bag_code(code, bag.position, organization.ipn_separator) ] }
+    renames = children.bags.includes(:bag_occupant).to_h { |bag| [ bag, self.class.bag_code(code, bag.position, organization.bag_separator) ] }
     clashes = organization.bag_code_clashes(renames)
     errors.add(:code, :bag_codes_taken, codes: clashes.to_sentence) if clashes.any?
   end
 
-  # A renamed box renames its bags (and so the IPNs of the parts in them).
+  # A renamed box renames its bags.
   def renumber_bags
     children.bags.each(&:save!)
-  end
-
-  def sync_occupant_ipn
-    bag_occupant&.update_column(:ipn, code)
   end
 
   def release_bag_occupant

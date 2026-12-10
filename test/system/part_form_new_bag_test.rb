@@ -6,7 +6,7 @@ class PartFormNewBagTest < ApplicationSystemTestCase
   setup do
     @user = create_user
     @org = @user.organizations.first
-    @org.update!(ipn_generation_mode: "box_bag")
+    @org.update!(bags_enabled: true)
     @box = create_storage_location(organization: @org, name: "Box A", location_type: "box", code: "A")
     @box.add_bags!(1)
     create_part(organization: @org, name: "Holder") # takes A-1
@@ -38,7 +38,7 @@ class PartFormNewBagTest < ApplicationSystemTestCase
 
     assert_text "Part created successfully."
     part = @org.parts.find_by!(name: "Cap 100n")
-    assert_equal "A-2", part.ipn
+    assert_equal "A-2", part.bag.code
     assert_equal @box, part.bag.parent
   end
 
@@ -62,7 +62,7 @@ class PartFormNewBagTest < ApplicationSystemTestCase
 
     assert_text "Part created successfully."
     part = @org.parts.find_by!(name: "Cap 100n")
-    assert_equal "A-2", part.ipn
+    assert_equal "A-2", part.bag.code
     assert_equal 40, PartStorage.find_by!(part: part, storage_location: part.bag).quantity
     assert_equal "Initial stock", part.stock_movements.sole.reason
   end

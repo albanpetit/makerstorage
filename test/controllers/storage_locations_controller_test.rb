@@ -44,15 +44,38 @@ class StorageLocationsControllerTest < ActionDispatch::IntegrationTest
     sign_in user
 
     zones = ->(mode) do
-      org.update_columns(ipn_generation_mode: mode)
+      org.update_columns(bags_enabled: mode)
       get storage_locations_path
       inertia_props["storage_locations"].index_by { |zone| zone["id"] }
     end
 
-    box_bag = zones.call("box_bag")
+    box_bag = zones.call(true)
     assert_equal "A-3", box_bag[box.id]["next_bag_code"]
     assert_not box_bag[box.children.first.id].key?("next_bag_code")
-    assert_not zones.call("manual")[box.id].key?("next_bag_code")
+    assert_not zones.call(false)[box.id].key?("next_bag_code")
+  end
+
+  test "an emptied bag is shown free while its last part still holds it" do
+    user = create_user
+    org = user.organizations.first
+    org.update!(bags_enabled: true)
+    box = create_storage_location(organization: org, name: "Box A", location_type: "box", code: "A")
+    emptied, stocked, reserved, unused = box.add_bags!(4)
+    left = create_part(organization: org, name: "Left") # A-1
+    kept = create_part(organization: org, name: "Kept") # A-2
+    create_part(organization: org, name: "Awaited")     # A-3, never stocked
+    move = ->(part, bag, delta) { org.stock_movements.create!(part: part, storage_location: bag, movement_type: delta.positive? ? "in" : "out", quantity_delta: delta) }
+    move.call(left, emptied, 5)
+    move.call(left, emptied, -5)
+    move.call(kept, stocked, 5)
+
+    sign_in user
+    get storage_locations_path
+    zones = inertia_props["storage_locations"].index_by { |zone| zone["id"] }
+
+    assert_equal [ true, false, false, true ], [ emptied, stocked, reserved, unused ].map { |bag| zones[bag.id]["free"] }
+    assert_equal "Left", zones[emptied.id]["occupant"]
+    assert_nil zones[box.id]["free"]
   end
 
   test "zone stock is only sent for the organization's own zones" do

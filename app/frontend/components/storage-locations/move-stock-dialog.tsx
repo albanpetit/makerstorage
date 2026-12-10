@@ -31,9 +31,10 @@ const MAX_HINT = 28
 
 const shorten = (text: string) => (text.length > MAX_HINT ? `${text.slice(0, MAX_HINT - 1)}…` : text)
 
-// A bag nobody holds and with nothing stored in it.
+// A bag a new part would take (the server's `free`): nobody holds it, or its
+// part was emptied out of it.
 const isFreeBag = (zone: StorageLocationRecord) =>
-  zone.location_type === 'bag' && !zone.occupant && Number(zone.units) === 0
+  zone.location_type === 'bag' && (zone.free ?? (!zone.occupant && Number(zone.units) === 0))
 
 // Free bags worth offering first for a move out of +fromId+: those of the
 // same box (the bag's own box, or the box itself), else of any box, in
@@ -71,7 +72,7 @@ export function MoveStockDialog({ moveDialog, setMoveDialog, zones, zoneName, va
         return {
           ...zone,
           hint: free ? t('free') : zone.occupant ? shorten(zone.occupant) : zone.code ?? undefined,
-          keywords: free ? [t('free')] : zone.occupant ? [zone.occupant] : undefined,
+          keywords: [...(free ? [t('free')] : []), ...(zone.occupant ? [zone.occupant] : [])],
         }
       }
       return zone

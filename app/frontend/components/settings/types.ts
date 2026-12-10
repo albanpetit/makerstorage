@@ -32,6 +32,10 @@ export interface OrganizationSettings {
   ipn_next_sequence: number
   default_low_stock_threshold: number
   allow_negative_stock: boolean
+  // Modular storage: numbered sub-locations (A-1, A-2…) in coded containers,
+  // one component each. Independent of the IPN.
+  bags_enabled: boolean
+  bag_separator: string
   notify_low_stock: boolean
   notify_late_orders: boolean
   notify_overdue_loans: boolean
@@ -51,6 +55,7 @@ export interface OrganizationSettings {
   ai_models: { value: string; label: string }[]
   parts_count: number
   ipn_preview: IpnPreview
+  // Modular storage: how many sub-locations are free, and the first codes.
   free_bags_count: number
   free_bag_codes: string[]
 }
@@ -108,7 +113,7 @@ export interface SettingsPageProps {
 
 export type NotificationFrequency = 'daily' | 'weekly'
 
-export type IpnMode = 'incremental' | 'random' | 'category_sequence' | 'manual' | 'box_bag'
+export type IpnMode = 'incremental' | 'random' | 'category_sequence' | 'manual'
 
 export interface GeneralFormData {
   organization: {
@@ -148,6 +153,8 @@ export interface InventoryFormData {
     default_loan_days: number
     consumption_window_days: number
     threshold_cover_days: number
+    bags_enabled: boolean
+    bag_separator: string
   }
 }
 

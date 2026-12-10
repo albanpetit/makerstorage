@@ -83,7 +83,7 @@ export function EditPartDialog({
     return () => URL.revokeObjectURL(imagePreview as string)
   }, [imageFile, imagePreview])
 
-  // Box & bag numbering: the bags this part can move to (null in other modes).
+  // Modular storage: the bags this part can move to (null without modular storage).
   const [bagOptions, setBagOptions] = useState<BagOption[] | null>(null)
   const [bagBoxes, setBagBoxes] = useState<BagBox[] | null>(null)
 

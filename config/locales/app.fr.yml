@@ -14,7 +14,6 @@ fr:
         storage_quota_exceeded: dépasserait l’espace de %{quota} de l’organisation
         bag_codes_taken: 'donnerait aux sachets des codes déjà utilisés : %{codes}'
         bag_held_by: '%{code} est le sachet de %{part} : choisissez un autre sachet'
-        bag_is_other_ipn: '%{code} est déjà l''IPN d''un autre composant'
         bag_other_organization: doit être un sachet de cette organisation
         bag_parent_not_box: 'doit être une boîte : un sachet se range dans une boîte'
         bag_parent_without_code: doit avoir un code (A, B, C…) avant de pouvoir contenir des sachets
@@ -61,6 +60,7 @@ fr:
   attributes:
     attachments: Fichiers joints
     bag: Sachet
+    bag_separator: Séparateur des sachets
     barcode: Code-barres
     category: Catégorie
     code: Code
@@ -427,7 +427,7 @@ fr:
         zero: Aucun nouveau sachet n’était nécessaire.
         one: "%{count} nouveau sachet ajouté à %{box} pour un composant qui n’en avait pas."
         other: "%{count} nouveaux sachets ajoutés à %{box} pour des composants qui n’en avaient pas."
-      new_bags_need_box_bag_mode: Les nouveaux sachets demandent la numérotation IPN « Boîte et sachet » (Réglages).
+      new_bags_need_numbered_bags: Les nouveaux sachets demandent le rangement modulaire (Réglages → Inventaire).
       choose_a_box_for_new_bags: Choisissez une boîte avec un code pour les nouveaux sachets.
       supplier_order_imported:
         one: Commande %{supplier} %{reference} importée avec %{count} ligne.

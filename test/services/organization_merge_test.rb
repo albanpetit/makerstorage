@@ -161,21 +161,22 @@ class OrganizationMergeTest < ActiveSupport::TestCase
     assert_equal 1, result.ipns_reassigned
   end
 
-  test "renames a box whose code is taken, with its bags and the IPN of the part holding one" do
-    @target.update!(ipn_generation_mode: "box_bag")
+  test "renames a box whose code is taken, with its bags, and leaves IPNs alone" do
+    @target.update!(bags_enabled: true)
     create_storage_location(organization: @target, name: "Box A", location_type: "box", code: "A").add_bags!(1)
-    @source.update!(ipn_generation_mode: "box_bag", ipn_separator: ".")
+    @source.update!(bags_enabled: true, bag_separator: ".")
     box = create_storage_location(organization: @source, name: "Box A", location_type: "box", code: "A")
     bag = box.add_bags!(2).first
     part = create_part(organization: @source, name: "In a bag")
-    assert_equal "A.1", part.ipn
+    assert_equal "A.1", part.bag.code
+    ipn = part.ipn
 
     merge!
 
     assert_equal "A2", box.reload.code
     assert_equal "A2-1", bag.reload.code
-    assert_equal "A2-1", part.reload.ipn
-    assert_equal bag, part.bag
+    assert_equal bag, part.reload.bag
+    assert_match(/\A#{ipn}|\ACL-/, part.ipn)
   end
 
   test "brings the source's members over, owners as admins" do

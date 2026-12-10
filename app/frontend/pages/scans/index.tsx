@@ -1023,7 +1023,7 @@ export default function ScansIndex({ code: serverCode, result: serverResult, rec
   )
 }
 
-// Box & bag numbering: a scanned bag no part holds yet. Create a new part in it
+// Modular storage: a scanned bag no part holds yet. Create a new part in it
 // (the add dialog opens with the bag picked), or move an existing part into it
 // (its stock follows, like changing the bag in the part form).
 function FreeBagActions({ bagId }: { bagId: number }) {

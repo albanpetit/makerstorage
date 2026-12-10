@@ -287,10 +287,10 @@ class ScansController < ApplicationController
       # instead of starting a second one.
       stocktake: current_organization.stocktakes.in_progress.find { |stocktake| stocktake.covers?(location) }
         &.then { |stocktake| { id: stocktake.id, reference: stocktake.reference } },
-      # Box & bag numbering: an empty bag nobody holds, which the scanner
-      # offers to fill with a new part or an existing one.
-      free_bag: location.bag? && current_organization.ipn_generation_mode == "box_bag" &&
-        location.bag_occupant.nil? && contents.empty?
+      # Numbered bags: an empty bag a part can take, which the scanner offers
+      # to fill with a new part or an existing one.
+      free_bag: location.bag? && current_organization.bags_enabled? && contents.empty? &&
+        current_organization.free_bags.exists?(id: location.id)
     }
   end
 

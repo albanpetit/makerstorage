@@ -96,7 +96,7 @@ export interface PartFormBodyProps {
   tags: Tag[]
 
   ipnManualEntry: boolean
-  // Box & bag numbering: the bags to choose from (null in the other modes).
+  // Modular storage: the bags to choose from (null without modular storage).
   bagOptions?: BagOption[] | null
   // ...and the boxes a new bag can be opened in, for when no free bag suits.
   bagBoxes?: BagBox[] | null
@@ -188,7 +188,7 @@ export function PartFormBody({
   const parameterNames = new Set(definitions.map((d) => d.name.toLowerCase()))
   const showField = (name: string) => !parameterNames.has(name)
 
-  // Box & bag numbering, add form: the code of the bag the part will take (the
+  // Modular storage, add form: the code of the bag the part will take (the
   // picked bag, the new bag's code, else the first free bag), where the opening
   // stock goes unless another zone is picked.
   const bagCode =
@@ -352,8 +352,8 @@ export function PartFormBody({
             />
           </FieldContent>
         </Field>
-        {/* Box & bag numbering: the IPN is the code of the bag the part
-            sits in, so the operator picks the bag instead. */}
+        {/* Modular storage: the numbered bag the part is kept in (the IPN
+            doesn't depend on it). */}
         {bagOptions && (
           <Field>
             <FieldLabel>
@@ -400,14 +400,14 @@ export function PartFormBody({
             </FieldContent>
             <p className="text-xs text-muted-foreground">
               {part.new_bag_box_id
-                ? t('This bag is added to its box when the part is saved; its code becomes this part’s IPN.')
+                ? t('This bag is added to its box when the part is saved.')
                 : mode === 'add'
                   ? bagOptions.length > 0
-                    ? t('The bag’s code becomes this part’s IPN.')
+                    ? t('Where the part is kept. Its reference (IPN) doesn’t depend on it.')
                     : bagBoxes && bagBoxes.length > 0
-                      ? t('Every bag is taken: pick a new bag in a box, or the part is saved without an IPN.')
-                      : t('Every bag is taken: add bags to a box in Storage zones, or the part is saved without an IPN.')
-                  : t('The bag’s code is this part’s IPN. Moving to another bag takes the stock along.')}
+                      ? t('Every bag is taken: pick a new bag in a box, or the part is saved without a bag.')
+                      : t('Every bag is taken: add bags to a box in Storage zones, or the part is saved without a bag.')
+                  : t('Moving to another bag takes the stock along. The reference (IPN) stays the same.')}
             </p>
             {errors['part.bag'] && <FieldError>{errors['part.bag']}</FieldError>}
           </Field>
@@ -558,7 +558,7 @@ export function PartFormBody({
           {/* IPN: in add mode it only appears when the org uses manual numbering
               (auto modes stamp it on save); in edit mode it's always shown but
               read-only unless manual. */}
-          {!bagOptions && (mode === 'edit' || ipnManualEntry) && (
+          {(mode === 'edit' || ipnManualEntry) && (
             <Field>
               <FieldLabel>
                 <Label>{t('Internal part number (IPN)')}</Label>

@@ -189,7 +189,7 @@ class SettingsControllerTest < ActionDispatch::IntegrationTest
     body = response.parsed_body
     assert_equal 1, body["total"]
     assert_equal 1, body["changed"]
-    assert_equal({ "id" => part.id, "name" => part.name, "from" => "MS-00040", "to" => "MS-00001", "takes_bag" => false }, body["changes"].first)
+    assert_equal({ "id" => part.id, "name" => part.name, "from" => "MS-00040", "to" => "MS-00001" }, body["changes"].first)
     assert_equal "MS-00040", part.reload.ipn
   end
 

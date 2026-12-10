@@ -71,7 +71,7 @@ export interface OrderShowProps {
   projects: ProjectOption[]
   mouser_cart_enabled: boolean
   storage_locations: StorageLocationOption[]
-  /** Box & bag numbering, editable orders: how "New bags" treats the lines. */
+  /** Modular storage, editable orders: how "New bags" treats the lines. */
   bag_plan: BagPlan | null
 }
 

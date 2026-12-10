@@ -56,7 +56,7 @@ class SettingsController < ApplicationController
       return redirect_to settings_path, alert: t("flash.settings.turn_on_an_automatic_numbering_mode")
     end
 
-    count = current_organization.reassign_ipns!(clear_unbagged: clear_unbagged?)
+    count = current_organization.reassign_ipns!
     redirect_to settings_path, notice: t("flash.settings.ipns_reassigned", count: count)
   end
 
@@ -67,14 +67,14 @@ class SettingsController < ApplicationController
       return render json: { error: t("flash.settings.turn_on_an_automatic_numbering_mode") }, status: :unprocessable_entity
     end
 
-    entries = current_organization.ipn_reassignment_plan(clear_unbagged: clear_unbagged?)[:entries]
+    entries = current_organization.ipn_reassignment_plan[:entries]
     changes = entries.select { |entry| entry[:changed] }
     render json: {
       total: entries.size,
       changed: changes.size,
       cleared: changes.count { |entry| entry[:to].nil? },
       changes: changes.first(REASSIGN_PREVIEW_LIMIT).map do |entry|
-        { id: entry[:part].id, name: entry[:part].name, from: entry[:from], to: entry[:to], takes_bag: entry[:takes_bag].present? }
+        { id: entry[:part].id, name: entry[:part].name, from: entry[:from], to: entry[:to] }
       end
     }
   end
@@ -130,10 +130,6 @@ class SettingsController < ApplicationController
       .map { |org| { id: org.id, name: org.name } }
   end
 
-  def clear_unbagged?
-    ActiveModel::Type::Boolean.new.cast(params[:clear_unbagged]) || false
-  end
-
   # Make sure each configured catalog integration has its supplier record so a
   # lookup can auto-fill that supplier's price. Returns the names of any newly
   # created suppliers, so the user can be told a supplier was set up for them.
@@ -156,6 +152,7 @@ class SettingsController < ApplicationController
       :currency, :timezone,
       :ipn_generation_mode, :ipn_charset,
       :ipn_prefix, :ipn_separator, :ipn_digits, :ipn_use_category_code, :ipn_next_sequence,
+      :bags_enabled, :bag_separator,
       :default_low_stock_threshold, :allow_negative_stock, :stock_reservations_enabled, :default_loan_days,
       :consumption_window_days, :threshold_cover_days,
       :notify_low_stock, :notify_late_orders, :notify_overdue_loans, :notification_frequency,
@@ -233,6 +230,7 @@ class SettingsController < ApplicationController
       ipn_generation_mode: org.ipn_generation_mode, ipn_charset: org.ipn_charset,
       ipn_prefix: org.ipn_prefix, ipn_separator: org.ipn_separator, ipn_digits: org.ipn_digits,
       ipn_use_category_code: org.ipn_use_category_code, ipn_next_sequence: org.ipn_next_sequence,
+      bags_enabled: org.bags_enabled, bag_separator: org.bag_separator,
       default_low_stock_threshold: org.default_low_stock_threshold, allow_negative_stock: org.allow_negative_stock,
       stock_reservations_enabled: org.stock_reservations_enabled, default_loan_days: org.default_loan_days,
       consumption_window_days: org.consumption_window_days, threshold_cover_days: org.threshold_cover_days,
@@ -250,7 +248,7 @@ class SettingsController < ApplicationController
       ai_models: PartExtraction::MODELS.map { |value, label| { value: value, label: label } },
       parts_count: org.total_parts_count,
       ipn_preview: org.ipn_preview(category_code: org.ipn_use_category_code ? "RES" : nil),
-      # Box & bag numbering: how many bags are free, and the first few codes.
+      # Numbered bags: how many bags are free, and the first few codes.
       free_bags_count: org.free_bags.count,
       free_bag_codes: org.free_bags.limit(4).pluck(:code)
     }
