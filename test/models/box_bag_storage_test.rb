@@ -483,4 +483,31 @@ class BoxBagStorageTest < ActiveSupport::TestCase
     assert_equal [ "A-1", "MS-00001", true ], entry.values_at(:from, :to, :changed)
     assert_equal "A-1", part.reload.ipn
   end
+  test "a bag the part was moved out of is no longer listed as one of its locations" do
+    bag_1, bag_2 = @box_a.add_bags!(2)
+    part = create_part(organization: @org, name: "MOSFET") # takes A-1
+    stock(part, bag_1, 16)
+    stock(part, bag_1, -16)
+    stock(part, bag_2, 16)
+    part.reload
+
+    assert_equal bag_2, part.bag
+    assert_equal [ bag_2 ], part.listed_part_storages.map(&:storage_location)
+    assert_equal bag_2, part.fallback_storage_location
+    assert_equal [ bag_1, bag_2 ], part.part_storages.order(:id).map(&:storage_location), "the empty row stays for the ledger"
+  end
+
+  test "a part out of stock lists the zones it was kept in, not the bags it left" do
+    bag = @box_a.add_bags!(1).first
+    drawer = create_storage_location(organization: @org, name: "Drawer")
+    part = create_part(organization: @org, name: "Diode", skip_bag_claim: true)
+    stock(part, bag, 3)
+    stock(part, drawer, 2)
+    stock(part, bag, -3)
+    stock(part, drawer, -2)
+    part.reload
+
+    assert_equal [ drawer ], part.listed_part_storages.map(&:storage_location)
+    assert_equal drawer, part.fallback_storage_location
+  end
 end

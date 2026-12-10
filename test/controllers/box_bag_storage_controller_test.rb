@@ -270,7 +270,24 @@ class BoxBagStorageControllerTest < ActionDispatch::IntegrationTest
 
     get part_path(stray, format: :json)
 
-    assert_equal bag2.id, response.parsed_body["storages"].first["location_id"]
+    assert_equal [ bag2.id ], response.parsed_body["storages"].map { |storage| storage["location_id"] }
+  end
+
+  test "a bag the part was moved out of isn't listed in its detail or the inventory" do
+    bag1, bag2 = @box.add_bags!(2)
+    part = create_part(organization: @org, category: @category, name: "DMN3009") # takes A-1
+    @org.stock_movements.create!(part: part, storage_location: bag1, movement_type: "in", quantity_delta: 16)
+    @org.stock_movements.create!(part: part, storage_location: bag1, movement_type: "out", quantity_delta: -16, transfer: true)
+    @org.stock_movements.create!(part: part, storage_location: bag2, movement_type: "in", quantity_delta: 16, transfer: true)
+
+    get part_path(part, format: :json)
+    assert_equal [ [ bag2.id, 16 ] ], response.parsed_body["storages"].map { |storage| [ storage["location_id"], storage["quantity"] ] }
+
+    get parts_path
+    assert_equal [ "Bag A-2" ], inertia_props["parts"].find { |row| row["id"] == part.id }["location_names"]
+
+    get parts_path(search: "A-1")
+    assert_not_includes inertia_props["parts"].map { |row| row["id"] }, part.id
   end
 
   test "a part can take the bag only its own stock sits in" do

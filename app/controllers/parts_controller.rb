@@ -91,7 +91,7 @@ class PartsController < ApplicationController
           part: serialize_part_full(@part),
           # The part's own bag, then the fullest zone, first: the stock form
           # preselects the first one, never a bag another part holds.
-          storages: @part.part_storages.includes(:storage_location)
+          storages: @part.listed_part_storages
             .sort_by { |ps| [ ps.storage_location_id == @part.bag_id ? 0 : 1, -ps.quantity, ps.id ] }
             .map { |ps| serialize_part_storage(ps, location_paths) },
           movements: movements.map { |movement| serialize_part_movement(movement) },
@@ -161,9 +161,10 @@ class PartsController < ApplicationController
     if saved
       attach_remote_datasheet(part)
       # What the add-part dialog needs to print the new part's label.
+      part.part_storages.reset
       flash[:created_part] = {
         id: part.id, name: part.name, ipn: part.ipn, mpn: part.mpn, sku: part.sku, barcode: part.barcode,
-        location_names: part.storage_locations.reload.map(&:name)
+        location_names: part.listed_part_storages.map { |storage| storage.storage_location.name }
       }
       # Created from a scanned supplier label: back to the scanner, on the new
       # part, ready for the next bag.
@@ -759,7 +760,7 @@ class PartsController < ApplicationController
   # the order given, with the associations serialize_part reads preloaded.
   def serialize_parts_in_order(ids)
     parts = current_organization.parts.where(id: ids)
-      .includes(:category, :footprint, :tags, :part_storages, :storage_locations, part_suppliers: :supplier,
+      .includes(:category, :footprint, :tags, part_storages: :storage_location, part_suppliers: :supplier,
                 part_parameters: :parameter_definition)
       .with_attached_images
       .index_by(&:id)
@@ -793,7 +794,7 @@ class PartsController < ApplicationController
       min_stock_threshold: part.min_stock_threshold,
       unit: part.unit,
       unit_price: part.unit_price&.to_f,
-      location_names: part.storage_locations.map(&:name),
+      location_names: part.listed_part_storages.map { |storage| storage.storage_location.name },
       supplier_name: part.part_suppliers.find(&:is_preferred)&.supplier&.name,
       category: part.category ? { id: part.category.id, name: part.category.name, color: part.category.color } : nil,
       footprint: part.footprint ? { id: part.footprint.id, name: part.footprint.name } : nil,

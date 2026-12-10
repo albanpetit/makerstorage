@@ -97,7 +97,7 @@ class AlertsController < ApplicationController
 
   def compute_alerts
     parts = current_organization.parts.low_stock
-      .includes(:category, :part_storages, :storage_locations, part_suppliers: :supplier)
+      .includes(:category, part_storages: :storage_location, part_suppliers: :supplier)
 
     parts.map do |part|
       # Compute from the preloaded associations rather than `part.total_quantity`
@@ -131,7 +131,7 @@ class AlertsController < ApplicationController
       reference: part.reference,
       name: part.name,
       category: part.category ? { name: part.category.name, color: part.category.color } : nil,
-      location_name: part.storage_locations.first&.name,
+      location_name: part.listed_part_storages.first&.storage_location&.name,
       quantity: alert[:quantity],
       min_stock_threshold: alert[:threshold],
       unit: part.unit,

@@ -233,7 +233,7 @@ class ScansController < ApplicationController
     # Resolve every zone's full path from one preloaded org-wide map rather than
     # walking the parent chain with a query per level (see #full_path).
     path_cache = StorageLocation.full_path_cache(current_organization.storage_locations)
-    storages = part.part_storages.includes(:storage_location).sort_by { |ps| -ps.quantity }
+    storages = part.listed_part_storages.sort_by { |ps| -ps.quantity }
     locations = storages.map do |ps|
       serialize_part_location(ps.storage_location, path_cache, ps.quantity)
     end
