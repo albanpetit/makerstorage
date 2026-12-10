@@ -290,7 +290,7 @@ class PartsController < ApplicationController
   # A part with history (movements, order or loan lines) is refused unless an
   # admin asks to delete that history too (+with_history+).
   def destroy
-    return destroy_with_history if params[:with_history].present?
+    return destroy_with_history if ActiveModel::Type::Boolean.new.cast(params[:with_history])
 
     if @part.destroy
       redirect_to parts_path, notice: t("flash.parts.part_deleted_successfully")

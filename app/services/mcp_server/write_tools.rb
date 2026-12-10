@@ -382,10 +382,11 @@ class McpServer
       raise ToolError, "#{part.name} is stored in several places: #{places.join(', ')}. Give #{key}."
     end
 
-    # Where incoming stock goes without an explicit location: the part's bag,
-    # else the first zone it was stocked in.
+    # Where incoming stock goes without an explicit location: the bag the part
+    # is in, else the first zone it was stocked in (Part#fallback_storage_location,
+    # which skips a bag it left empty, free for another part).
     def incoming_location(part)
-      part.bag || part.fallback_storage_location ||
+      part.fallback_storage_location ||
         raise(ToolError, "#{part.name} has no storage location yet. Give location (code or name).")
     end
 

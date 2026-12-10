@@ -228,7 +228,10 @@ class Organization < ApplicationRecord
   # (units sent elsewhere on receipt): that bag was left behind, empty. A bag
   # still holding another part's stock is never free, whoever holds it:
   # `for_part` is the part asking, whose own stock already sitting in a bag
-  # doesn't stop it from taking that bag.
+  # doesn't stop it from taking that bag. A part's bag stays held while some
+  # of it is out on loan from there, and a bag an open order will fill for
+  # another part (an allocation on a pending or shipped order) isn't free
+  # either.
   def free_bags(for_part: nil)
     held = parts.where.not(bag_id: nil).where(<<~SQL.squish)
       EXISTS (SELECT 1 FROM part_storages ps
@@ -240,13 +243,42 @@ class Organization < ApplicationRecord
                           INNER JOIN storage_locations other_bags ON other_bags.id = other.storage_location_id
                           WHERE other.part_id = parts.id AND other.storage_location_id <> parts.bag_id
                             AND other.quantity > 0 AND other_bags.location_type = 'bag'))
+      OR EXISTS (SELECT 1 FROM loan_lines ll
+                 WHERE ll.part_id = parts.id AND ll.storage_location_id = parts.bag_id
+                   AND ll.quantity > ll.returned_quantity + ll.lost_quantity)
     SQL
+    planned = OrderLineAllocation.joins(order_line: :order)
+      .where(orders: { organization_id: id, status: Order::OPEN_STATUSES })
+      .where.not(order_lines: { part_id: for_part&.id })
 
     storage_locations.bags
       .joins("INNER JOIN storage_locations boxes ON boxes.id = storage_locations.parent_id")
       .where.not(id: held.select(:bag_id))
       .where.not(id: PartStorage.where("part_storages.quantity > 0").where.not(part_id: for_part&.id).select(:storage_location_id))
+      .where.not(id: planned.select(:storage_location_id))
       .order(Arel.sql("LOWER(boxes.code), storage_locations.position, storage_locations.id"))
+  end
+
+  # Whether +part+'s units can go into +bag+ (numbered bags keep one component
+  # per bag): no other part's stock is in it, no open order plans to fill it
+  # for another part, and it is the part's own bag, nobody's, or one its last
+  # part left (see #free_bags). Always true for other zones, or with numbered
+  # bags off.
+  def bag_available_for?(bag, part)
+    return true unless bags_enabled? && bag&.bag? && part
+    return false if bag_holder_other_than(bag, part)
+
+    occupant = bag.bag_occupant
+    occupant.nil? || occupant.id == part.id || free_bags(for_part: part).exists?(id: bag.id)
+  end
+
+  # The part, other than +part+, whose stock sits in +bag+ or that an open
+  # order will put there; else the bag's holder when it isn't free for +part+.
+  def bag_holder_other_than(bag, part)
+    stocked = PartStorage.where(storage_location: bag).where("quantity > 0").where.not(part_id: part.id).first&.part
+    stocked || OrderLineAllocation.joins(order_line: :order)
+      .where(storage_location_id: bag.id, orders: { organization_id: id, status: Order::OPEN_STATUSES })
+      .where.not(order_lines: { part_id: part.id }).first&.order_line&.part
   end
 
   # The codes in +renames+ (bag => new code) that would clash once written: with

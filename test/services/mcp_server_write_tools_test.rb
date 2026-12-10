@@ -134,6 +134,21 @@ class McpServerWriteToolsTest < ActiveSupport::TestCase
     assert_raises_tool_error { call("create_part", "name" => "No location", "category" => "Resistors", "initial_quantity" => 3) }
   end
 
+  test "record_stock_movement in without a location skips a bag the part left empty" do
+    @org.update!(bags_enabled: true)
+    box = create_storage_location(organization: @org, name: "Box", location_type: "box", code: "K")
+    bag = box.add_bags!(1).first
+    part = create_part(organization: @org, category: @category, name: "Diode", bag: bag)
+    stock(part, 5, bag)
+    StockMovement.create!(organization: @org, part: part, storage_location: bag, movement_type: "out", quantity_delta: -5)
+    stock(part, 5, @shelf)
+    StockMovement.create!(organization: @org, part: part, storage_location: @shelf, movement_type: "out", quantity_delta: -5)
+
+    data = call("record_stock_movement", "part_id" => part.id, "direction" => "in", "quantity" => 2)
+
+    assert_equal "Shelf B", data.dig(:location, :path)
+  end
+
   test "create_part with modular storage takes the bag its opening stock goes into" do
     @org.update!(bags_enabled: true)
     box = create_storage_location(organization: @org, name: "Box", location_type: "box", code: "A")
