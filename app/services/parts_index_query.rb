@@ -290,10 +290,16 @@ class PartsIndexQuery
     footprints = organization.footprints.pluck(:id, :name).to_h
     quantities = PartStorage.where(part_id: part_ids).group(:part_id).sum(:quantity)
     # Zone names and codes, so a search for a bag's code ("B-20") finds what
-    # it holds.
+    # it holds. Same zones as Part#listed_part_storages: those holding stock,
+    # else the non-bag zones the part was kept in (an emptied bag is free).
     locations = PartStorage.joins(:storage_location).where(part_id: part_ids)
-      .order("part_storages.id").pluck(:part_id, "storage_locations.name", "storage_locations.code")
-      .group_by(&:first).transform_values { |rows| rows.flat_map { |_, name, code| [ name, code ] }.compact_blank.uniq }
+      .order("part_storages.id")
+      .pluck(:part_id, "storage_locations.name", "storage_locations.code", :quantity, "storage_locations.location_type")
+      .group_by(&:first).transform_values do |rows|
+        stocked = rows.reject { |row| row[3].to_d.zero? }
+        listed = stocked.any? ? stocked : rows.reject { |row| row[4] == "bag" }
+        listed.flat_map { |_, name, code| [ name, code ] }.compact_blank.uniq
+      end
     preferred = PartSupplier.preferred.joins(:supplier).where(part_id: part_ids)
       .pluck(:part_id, "suppliers.name").to_h
     parameters = PartParameter.where(part_id: part_ids)

@@ -218,12 +218,27 @@ class Part < ApplicationRecord
   end
 
   # Where stock with no explicit target zone lands (e.g. an order line received
-  # without a storage split): the first zone the part was ever stocked in. An
-  # unordered `storage_locations.first` would let the database pick a different
-  # zone from one receipt to the next. Uses preloaded part_storages when present.
+  # without a storage split): the part's bag, else the first zone the part was
+  # ever stocked in, skipping bags it left empty (free for another part). Ordered
+  # by id: an unordered `storage_locations.first` would let the database pick a
+  # different zone from one receipt to the next. Uses preloaded part_storages
+  # when present.
   def fallback_storage_location
-    storages = part_storages.loaded? ? part_storages.to_a : part_storages.includes(:storage_location)
-    storages.min_by(&:id)&.storage_location
+    return current_bag if current_bag
+
+    storages = stock_rows.sort_by(&:id)
+    (storages.find { |storage| !(storage.quantity.zero? && storage.storage_location.bag?) } ||
+      storages.first)&.storage_location
+  end
+
+  # The stock rows worth showing as the part's locations: those holding stock,
+  # or, when it's out of stock everywhere, the zones it was kept in that aren't
+  # bags. A stock row stays behind at 0 when a part leaves a zone; an emptied
+  # bag is free for another part, so it isn't listed as this one's.
+  def listed_part_storages
+    storages = stock_rows
+    stocked = storages.reject { |storage| storage.quantity.zero? }
+    stocked.any? ? stocked : storages.reject { |storage| storage.storage_location.bag? }
   end
 
   def low_stock?
@@ -312,6 +327,11 @@ class Part < ApplicationRecord
   # The bag the part is in right now: its bag while its stock is there, or
   # while the bag waits for its first units. nil once it was emptied out of
   # it (the bag is free again, see Organization#free_bags).
+  def stock_rows
+    part_storages.loaded? ? part_storages.to_a : part_storages.includes(:storage_location).to_a
+  end
+  private :stock_rows
+
   def current_bag
     return if bag.nil?
     return bag if bag_unstocked?

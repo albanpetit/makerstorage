@@ -92,7 +92,7 @@ class DashboardSummary
   # Parts under their threshold, most critical first, with what's already on
   # open orders so nobody reorders them twice.
   def low_stock_parts
-    parts = organization.parts.low_stock.includes(:part_storages, :storage_locations)
+    parts = organization.parts.low_stock.includes(part_storages: :storage_location)
       .sort_by { |part| [ part.total_quantity.to_f / part.min_stock_threshold, part.name ] }
       .first(LOW_STOCK_LIMIT)
     incoming = Order.incoming_quantities(organization, parts.map(&:id))
@@ -102,7 +102,7 @@ class DashboardSummary
         id: part.id,
         reference: part.reference,
         name: part.name,
-        location_name: part.storage_locations.first&.name,
+        location_name: part.listed_part_storages.first&.storage_location&.name,
         quantity: part.total_quantity,
         min_stock_threshold: part.min_stock_threshold,
         unit: part.unit,
