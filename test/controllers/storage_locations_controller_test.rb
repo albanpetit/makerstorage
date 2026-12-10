@@ -36,6 +36,25 @@ class StorageLocationsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "RES-10K", part_storage_json["part"]["reference"]
   end
 
+  test "coded boxes carry their next bag code in box & bag mode only" do
+    user = create_user
+    org = user.organizations.first
+    box = create_storage_location(organization: org, name: "Box A", location_type: "box", code: "A")
+    box.add_bags!(2)
+    sign_in user
+
+    zones = ->(mode) do
+      org.update_columns(ipn_generation_mode: mode)
+      get storage_locations_path
+      inertia_props["storage_locations"].index_by { |zone| zone["id"] }
+    end
+
+    box_bag = zones.call("box_bag")
+    assert_equal "A-3", box_bag[box.id]["next_bag_code"]
+    assert_not box_bag[box.children.first.id].key?("next_bag_code")
+    assert_not zones.call("manual")[box.id].key?("next_bag_code")
+  end
+
   test "zone stock is only sent for the organization's own zones" do
     user = create_user
     org = user.organizations.first

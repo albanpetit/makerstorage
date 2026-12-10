@@ -203,8 +203,8 @@ class Organization < ApplicationRecord
   # Sequence modes number every part from 1 in creation order, skipping any
   # reference already drawn in this run (random collisions), the way
   # Part#assign_ipn does. Box & bag mode gives each part holding a bag that
-  # bag's code, lets a part without a bag but with stock in a bag nobody holds
-  # take it (`takes_bag`), and leaves the other parts' IPNs alone — or clears
+  # bag's code, lets a part without a bag (or one that left its bag empty)
+  # but with stock in a bag nobody holds take it (`takes_bag`), and leaves the other parts' IPNs alone — or clears
   # them with `clear_unbagged`. A kept IPN that one of those bag codes is about
   # to take is cleared too, since IPNs are unique.
   def ipn_reassignment_plan(clear_unbagged: false)
@@ -236,16 +236,22 @@ class Organization < ApplicationRecord
   # part can take, in box then bag order: those no part holds, and those whose
   # part has been emptied out of them since it took the bag (stock back to 0
   # after at least one movement there). A part that took a bag but hasn't been
-  # stocked yet keeps it. A bag still holding another part's stock is never
-  # free, whoever holds it: `for_part` is the part asking, whose own stock
-  # already sitting in a bag doesn't stop it from taking that bag.
+  # stocked yet keeps it, unless its stock ended up in another bag instead
+  # (units sent elsewhere on receipt): that bag was left behind, empty. A bag
+  # still holding another part's stock is never free, whoever holds it:
+  # `for_part` is the part asking, whose own stock already sitting in a bag
+  # doesn't stop it from taking that bag.
   def free_bags(for_part: nil)
     held = parts.where.not(bag_id: nil).where(<<~SQL.squish)
       EXISTS (SELECT 1 FROM part_storages ps
               WHERE ps.part_id = parts.id AND ps.storage_location_id = parts.bag_id AND ps.quantity > 0)
-      OR NOT EXISTS (SELECT 1 FROM stock_movements sm
-                     WHERE sm.part_id = parts.id AND sm.storage_location_id = parts.bag_id
-                       AND sm.created_at >= parts.bag_assigned_at)
+      OR (NOT EXISTS (SELECT 1 FROM stock_movements sm
+                      WHERE sm.part_id = parts.id AND sm.storage_location_id = parts.bag_id
+                        AND sm.created_at >= parts.bag_assigned_at)
+          AND NOT EXISTS (SELECT 1 FROM part_storages other
+                          INNER JOIN storage_locations other_bags ON other_bags.id = other.storage_location_id
+                          WHERE other.part_id = parts.id AND other.storage_location_id <> parts.bag_id
+                            AND other.quantity > 0 AND other_bags.location_type = 'bag'))
     SQL
 
     storage_locations.bags
@@ -476,11 +482,13 @@ class Organization < ApplicationRecord
     held = all_parts.filter_map(&:bag_id).to_set
 
     targets = all_parts.to_h do |part|
-      next [ part, [ code_of.(bags.fetch(part.bag_id)), nil ] ] if part.bag_id
-
       storage = part.part_storages.find do |ps|
         ps.quantity.positive? && ps.storage_location.bag? && held.exclude?(ps.storage_location_id)
       end
+      # A part keeps its bag unless it left it empty for another bag nobody
+      # holds (its units were stored there instead): it then moves to that one.
+      own_bag_empty = part.part_storages.none? { |ps| ps.storage_location_id == part.bag_id && ps.quantity.positive? }
+      next [ part, [ code_of.(bags.fetch(part.bag_id)), nil ] ] if part.bag_id && !(own_bag_empty && storage)
       next [ part, [ nil, nil ] ] unless storage
 
       held << storage.storage_location_id

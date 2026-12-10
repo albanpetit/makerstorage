@@ -298,6 +298,16 @@ class Part < ApplicationRecord
     update_column(:unit_price, price)
   end
 
+  # Box & bag numbering: whether the part took its bag but none of its units
+  # ever went in (no stock there, no movement there since it took it) — a bag
+  # set aside, e.g. by "New bags" on an order, waiting for the delivery.
+  def bag_unstocked?
+    return false if bag_id.nil?
+
+    !part_storages.where(storage_location_id: bag_id).where("quantity > 0").exists? &&
+      !stock_movements.where(storage_location_id: bag_id).where("created_at >= ?", bag_assigned_at || Time.at(0)).exists?
+  end
+
   # Gives the part's bag back (box & bag numbering): the part keeps its stock
   # records but loses the bag and the IPN that was the bag's code. Leaves any
   # IPN that isn't the bag's (typed by hand, or from another mode) alone.

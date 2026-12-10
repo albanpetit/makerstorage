@@ -37,4 +37,42 @@ class StorageLocationsMoveTest < ApplicationSystemTestCase
     assert_equal 0, PartStorage.find_by(part: @part, storage_location: @from).quantity
     assert_equal 40, PartStorage.find_by(part: @part, storage_location: @to).quantity
   end
+
+  test "the move dialog fits a phone and offers the box's free bags" do
+    box = create_storage_location(organization: @org, name: "Box B", location_type: "box", code: "B")
+    bag, free_bag = box.add_bags!(2)
+    @org.update_columns(ipn_generation_mode: "box_bag")
+    long = create_part(organization: @org, category: @part.category, mpn: "LTST-C281KRKT",
+                       name: "Single Color LEDs Single Color LEDs SMD LED Red 631nm 54mcd 130VA")
+    PartStorage.create!(part: long, storage_location: bag, quantity: 50)
+
+    current_window.resize_to(390, 844)
+    visit storage_locations_path(zone: bag.id)
+    assert_text "LTST-C281KRKT", wait: 10
+
+    find("[aria-label='Select LTST-C281KRKT']").click
+    click_on "Move to…"
+    dialog = find("[role='dialog']", wait: 5)
+
+    # Nothing in the dialog is wider than the dialog itself.
+    overflow = page.evaluate_script(<<~JS)
+      (() => {
+        const dialog = document.querySelector("[role='dialog']").getBoundingClientRect()
+        return [...document.querySelectorAll("[role='dialog'] *")]
+          .some((el) => el.getBoundingClientRect().right > dialog.right + 1)
+      })()
+    JS
+    assert_not overflow, "an element sticks out of the move dialog"
+
+    within(dialog) do
+      assert_text "Free bags:"
+      click_on free_bag.code
+      click_on "Move"
+    end
+
+    assert_text "Moved 1 component", wait: 10
+    assert_equal 50, PartStorage.find_by(part: long, storage_location: free_bag).quantity
+  ensure
+    current_window.resize_to(1400, 1400)
+  end
 end

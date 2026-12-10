@@ -42,6 +42,8 @@ export interface StorageLocationOption {
   // Box & bag numbering: on a coded box, the code its next bag gets. Boxes
   // carrying one are offered as "New bag" entries when `allowNewBag` is on.
   next_bag_code?: string
+  // Extra words the search matches (e.g. what a bag holds).
+  keywords?: string[]
 }
 
 interface StorageLocationSelectProps {
@@ -151,7 +153,7 @@ function toOptions(resolved: Resolved[], flat = false): ComboboxOption[] {
       description: tree && path.length > 1 ? path.slice(0, -1).join(PATH_SEPARATOR) : undefined,
       depth: tree ? path.length - 1 : undefined,
       selectedLabel: path.join(PATH_SEPARATOR),
-      keywords: location.code ? [location.code] : undefined,
+      keywords: location.code || location.keywords?.length ? [...(location.code ? [location.code] : []), ...(location.keywords ?? [])] : undefined,
       icon: zoneIcon(location.location_type),
       hint: location.hint ?? location.code ?? undefined,
     }

@@ -2136,5 +2136,6 @@
   "Part of it is still out on a loan: settle the loan before deleting it.": "Une partie est encore prêtée : clôturez le prêt avant de le supprimer.",
   "Its movements, its lines on purchase orders (totals recomputed) and on loans will be deleted too. This cannot be undone. To keep the history, set the part to Obsolete instead.": "Ses mouvements, ses lignes de commande (totaux recalculés) et de prêt seront aussi supprimés. C’est irréversible. Pour garder l’historique, passez plutôt le composant en Obsolète.",
   "Only an admin can delete a part with history. To hide it, set it to Obsolete instead.": "Seul un administrateur peut supprimer un composant qui a un historique. Pour l’écarter, passez-le plutôt en Obsolète.",
-  "Delete with its history": "Supprimer avec son historique"
+  "Delete with its history": "Supprimer avec son historique",
+  "Free bags:": "Sachets libres :"
 }

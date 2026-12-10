@@ -15,6 +15,9 @@ class StorageLocationsController < ApplicationController
     counts = zone_stock_counts
     @bag_occupants = current_organization.parts.where.not(bag_id: nil).pluck(:bag_id, :name, :value)
       .to_h { |bag_id, name, value| [ bag_id, [ value, name ].compact_blank.join(" · ") ] }
+    # Box & bag numbering: the code each coded box's next bag gets, so the
+    # move dialog's zone picker can offer "New bag".
+    @next_bag_codes = current_organization.ipn_generation_mode == "box_bag" ? StorageLocation.next_bag_codes(current_organization).transform_keys(&:id) : {}
 
     render inertia: "storage_locations/index", props: {
       storage_locations: locations.map { |location| serialize_location(location, counts[location.id]) },
@@ -164,7 +167,7 @@ class StorageLocationsController < ApplicationController
 
   # +counts+: the zone's own stock rows and units (sub-zones not included).
   def serialize_location(location, counts = nil)
-    {
+    row = {
       id: location.id,
       name: location.name,
       location_type: location.location_type,
@@ -176,6 +179,8 @@ class StorageLocationsController < ApplicationController
       # Box & bag numbering: what the part holding this bag is ("10K · Resistor").
       occupant: location.bag? ? @bag_occupants&.dig(location.id) : nil
     }
+    next_bag_code = @next_bag_codes&.dig(location.id)
+    next_bag_code ? row.merge(next_bag_code: next_bag_code) : row
   end
 
   # An emptied row stays listed under its zone, except in a bag another part
