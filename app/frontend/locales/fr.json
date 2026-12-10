@@ -1978,7 +1978,6 @@
   "{name} will be removed. A zone containing sub-zones cannot be deleted.": "{name} sera supprimée. Une zone qui contient des sous-zones ne peut pas être supprimée.",
   "{name} will lose access to this organization.": "{name} perdra l’accès à cette organisation.",
   "{outstanding} of {total} still out": "{outstanding} sur {total} encore dehors",
-  "{part} will be removed along with its stock records. Parts with recorded movements cannot be deleted.": "{part} sera supprimé avec ses stocks. Un composant qui a des mouvements enregistrés ne peut pas être supprimé.",
   "{provider} label": "Étiquette {provider}",
   "{provider} part number": "Référence {provider}",
   "{quantity} available": "{quantity} disponibles",
@@ -2121,5 +2120,22 @@
   "Order file (CSV)": "Fichier de commande (CSV)",
   "On lcsc.com, open the order and download its CSV. New parts are filled from the catalogs if one is set up.": "Sur lcsc.com, ouvrez la commande et téléchargez son CSV. Les nouveaux composants sont complétés depuis les catalogues s’il y en a un de configuré.",
   "Order number (optional)": "Numéro de commande (facultatif)",
+  "{part} will be removed along with its stock records.": "{part} sera supprimé avec ses stocks.",
+  "{count} stock movements": {
+    "one": "{count} mouvement de stock",
+    "other": "{count} mouvements de stock"
+  },
+  "{count} purchase orders": {
+    "one": "{count} commande fournisseur",
+    "other": "{count} commandes fournisseur"
+  },
+  "{count} loans": {
+    "one": "{count} prêt",
+    "other": "{count} prêts"
+  },
+  "Part of it is still out on a loan: settle the loan before deleting it.": "Une partie est encore prêtée : clôturez le prêt avant de le supprimer.",
+  "Its movements, its lines on purchase orders (totals recomputed) and on loans will be deleted too. This cannot be undone. To keep the history, set the part to Obsolete instead.": "Ses mouvements, ses lignes de commande (totaux recalculés) et de prêt seront aussi supprimés. C’est irréversible. Pour garder l’historique, passez plutôt le composant en Obsolète.",
+  "Only an admin can delete a part with history. To hide it, set it to Obsolete instead.": "Seul un administrateur peut supprimer un composant qui a un historique. Pour l’écarter, passez-le plutôt en Obsolète.",
+  "Delete with its history": "Supprimer avec son historique",
   "Free bags:": "Sachets libres :"
 }

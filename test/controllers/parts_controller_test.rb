@@ -185,6 +185,40 @@ class PartsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to parts_path
   end
 
+  test "destroy with_history deletes a part with movements for an admin" do
+    user = create_user
+    org = user.organizations.first
+    location = create_storage_location(organization: org)
+    part = create_part(organization: org)
+    StockMovement.create!(organization: org, part: part, storage_location: location, user: user, movement_type: "in", quantity_delta: 1)
+
+    sign_in user
+    get part_path(part, format: :json)
+    assert_equal 1, JSON.parse(response.body)["history"]["movements"]
+
+    assert_difference -> { Part.count } => -1, -> { StockMovement.count } => -1 do
+      delete part_path(part), params: { with_history: 1 }
+    end
+    assert_redirected_to parts_path
+    assert_equal I18n.t("flash.parts.part_deleted_with_history"), flash[:notice]
+  end
+
+  test "destroy with_history is admin-only" do
+    owner = create_user
+    org = owner.organizations.first
+    member = create_user
+    OrganizationMembership.create!(organization: org, user: member, role: "member")
+    location = create_storage_location(organization: org)
+    part = create_part(organization: org)
+    StockMovement.create!(organization: org, part: part, storage_location: location, user: owner, movement_type: "in", quantity_delta: 1)
+
+    sign_in member
+    assert_no_difference -> { Part.count } do
+      delete part_path(part), params: { with_history: 1 }
+    end
+    assert_equal I18n.t("flash.application.you_don_t_have_admin_access"), flash[:alert]
+  end
+
   test "destroy refuses a part with recorded movements and reports the error" do
     user = create_user
     org = user.organizations.first

@@ -107,7 +107,8 @@ class PartsController < ApplicationController
           suppliers: serialize_suppliers,
           tags: serialize_tags,
           supplier_lookup_enabled: current_organization.supplier_lookup_configured?,
-          ipn_manual_entry: current_organization.ipn_generation_mode == "manual"
+          ipn_manual_entry: current_organization.ipn_generation_mode == "manual",
+          history: @part.history_counts
         }
       end
       # There's no standalone detail page anymore; send a direct visit or stale
@@ -285,7 +286,11 @@ class PartsController < ApplicationController
     end
   end
 
+  # A part with history (movements, order or loan lines) is refused unless an
+  # admin asks to delete that history too (+with_history+).
   def destroy
+    return destroy_with_history if params[:with_history].present?
+
     if @part.destroy
       redirect_to parts_path, notice: t("flash.parts.part_deleted_successfully")
     else
@@ -454,6 +459,15 @@ class PartsController < ApplicationController
   end
 
   private
+
+  def destroy_with_history
+    return verify_organization_admin unless current_user.admin_of?(current_organization)
+
+    @part.destroy_with_history!
+    redirect_to parts_path, notice: t("flash.parts.part_deleted_with_history")
+  rescue Part::HistoryDeletionError => e
+    redirect_back_or_to parts_path, alert: e.message
+  end
 
   def bulk_part_ids
     Array(params[:part_ids]).map(&:to_i).reject(&:zero?).uniq

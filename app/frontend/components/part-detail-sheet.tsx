@@ -184,6 +184,15 @@ interface PartShowPayload {
   tags: Tag[]
   supplier_lookup_enabled: boolean
   ipn_manual_entry: boolean
+  history: PartHistoryCounts
+}
+
+// What a plain delete refuses to remove (see Part#history_counts).
+interface PartHistoryCounts {
+  movements: number
+  orders: number
+  loans: number
+  open_loans: number
 }
 
 interface PartDetailSheetProps {
@@ -363,9 +372,13 @@ export function PartDetailSheet({
     })
   }
 
+  const history = payload?.history
+  const hasHistory = !!history && (history.movements > 0 || history.orders > 0 || history.loans > 0)
+
   const confirmDelete = () => {
     if (partId == null) return
     router.delete(`/parts/${partId}`, {
+      data: hasHistory ? { with_history: 1 } : {},
       onSuccess: () => {
         setDeleteOpen(false)
         onOpenChange(false)
@@ -858,16 +871,38 @@ export function PartDetailSheet({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('Delete this part?')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {part && tx('{part} will be removed along with its stock records. Parts with recorded movements cannot be deleted.', {
+              {part && tx('{part} will be removed along with its stock records.', {
                 part: <span className="font-mono font-semibold text-foreground">{partRef(part)}</span>,
               })}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {history && hasHistory && (
+            <Alert variant={history.open_loans > 0 || !canAdminister ? 'destructive' : 'default'}>
+              <AlertDescription className="space-y-2">
+                <p>
+                  {[
+                    history.movements > 0 && tn('{count} stock movement', '{count} stock movements', history.movements),
+                    history.orders > 0 && tn('{count} purchase order', '{count} purchase orders', history.orders),
+                    history.loans > 0 && tn('{count} loan', '{count} loans', history.loans),
+                  ].filter(Boolean).join(' · ')}
+                </p>
+                {history.open_loans > 0 ? (
+                  <p>{t('Part of it is still out on a loan: settle the loan before deleting it.')}</p>
+                ) : canAdminister ? (
+                  <p>{t('Its movements, its lines on purchase orders (totals recomputed) and on loans will be deleted too. This cannot be undone. To keep the history, set the part to Obsolete instead.')}</p>
+                ) : (
+                  <p>{t('Only an admin can delete a part with history. To hide it, set it to Obsolete instead.')}</p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-white hover:bg-destructive/90">
-              {t('Delete')}
-            </AlertDialogAction>
+            {(!hasHistory || (canAdminister && history?.open_loans === 0)) && (
+              <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-white hover:bg-destructive/90">
+                {hasHistory ? t('Delete with its history') : t('Delete')}
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
