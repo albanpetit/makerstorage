@@ -151,39 +151,37 @@ Releases follow [Semantic Versioning](https://semver.org/): `vMAJOR.MINOR.PATCH`
 
 Tags are annotated and cut from `main` once CI is green. Pushing the tag is all that's
 needed — the [`Release`](.github/workflows/release.yml) workflow wraps it in a GitHub
-Release with generated notes, and the [`Deploy to Production`](.github/workflows/deploy.yml)
-workflow ships it:
+Release with generated notes, and the [`Build image`](.github/workflows/build.yml)
+workflow publishes the image to ghcr.io:
 
 ```bash
 git checkout main && git pull
 git tag -a v0.4.0 -m "v0.4.0"
-git push origin v0.4.0   # → creates the GitHub Release and deploys to production
+git push origin v0.4.0   # → creates the GitHub Release and builds the image
 ```
 
 The `/commit` command will suggest a version bump and print these commands when a commit is a good moment to release — it never tags automatically.
 
-The deploy refuses a tag whose commit has no successful `Tests` run (wait for CI on
-`main`, then re-run the deploy); a manual run can skip that check for an emergency.
+The build refuses a tag whose commit has no successful `Tests` run (wait for CI on
+`main`, then re-run the build); a manual run can skip that check for an emergency.
 
-### Deploy and backup settings
+### Deployment
 
-The `Deploy to Production` and `Backup` workflows hold the server's SSH key and the
-app's secrets, so they check what they download and connect to. Repository settings
-(Settings → Secrets and variables → Actions):
+Building an image does not deploy it. Production runs on a k3s cluster, described in
+the `k8s/apps/makerstorage` folder of the
+[homelab](https://github.com/albanpetit/homelab) repository. To ship a version, set its
+image tag there and apply the folder:
 
-| Name | Kind | What it does |
-|---|---|---|
-| `SSH_KNOWN_HOSTS` | secret | The server's host key, as a `known_hosts` line for `DEPLOY_HOST` (e.g. `<DEPLOY_HOST> ssh-ed25519 AAAA…`, from `/etc/ssh/ssh_host_ed25519_key.pub` on the server). Unset, any key is accepted, with a warning. |
-| `CLOUDFLARED_VERSION` | variable | cloudflared release the runners install (unset: latest). |
-| `CLOUDFLARED_SHA256` | variable | SHA-256 of that release's `cloudflared-linux-amd64.deb`; a mismatch stops the job. Unset, the job prints the hash it got, with a warning. |
-| `BACKUP_OFFSITE_REMOTE` | secret | An rclone remote on the server (make it a `crypt` remote so the copy is encrypted). Each nightly archive is then also copied there, straight from the server. |
+```bash
+k8s/apply.sh k8s/apps/makerstorage
+```
+
+The new version migrates the database when it starts, so take a backup first.
 
 ### Backups
 
-`bin/backup-storage` (run nightly by the `Backup` workflow) keeps the last 7 archives in
-`/srv/apps/makerstorage` on the server. To keep a copy elsewhere, install rclone on the
-server for the deploy user, configure a remote (`rclone config`, ideally a `crypt` remote
-over an object store), and put its name in `BACKUP_OFFSITE_REMOTE`.
+A nightly CronJob on the cluster runs `bin/backup-storage` and keeps the last 7 archives
+on the server's own disk. Copy them elsewhere regularly: a lost disk takes them too.
 
 ## AI-assisted contributions
 
