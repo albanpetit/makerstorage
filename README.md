@@ -63,7 +63,7 @@ An inventory manager purpose-built for electronic components. It started as a to
 | ---------- | ------------------------------------------------------------------ |
 | Backend    | Rails 8.1, SQLite, Devise, Inertia Rails, Solid Queue/Cache/Cable  |
 | Frontend   | Inertia.js, React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui |
-| Deployment | Kamal                                                              |
+| Deployment | Docker image, run on Kubernetes (k3s)                              |
 
 ## Getting started
 

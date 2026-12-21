@@ -24,7 +24,7 @@ module Makerstorage
   def self.smtp_settings_from_env
     return nil if ENV["SMTP_ADDRESS"].blank?
 
-    # Use .presence throughout: values arriving from CI/Kamal are often set to an
+    # Use .presence throughout: values arriving from the deployment are often set to an
     # empty string rather than left unset, and "" must fall back to the default.
     settings = {
       address: ENV["SMTP_ADDRESS"],
