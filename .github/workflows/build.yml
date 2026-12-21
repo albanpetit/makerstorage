@@ -1,0 +1,75 @@
+name: Build image
+
+# Builds the image and publishes it to ghcr.io when a SemVer tag (vX.Y.Z) is
+# pushed. It does not deploy: see CONTRIBUTING.md "Releases & versioning".
+# workflow_dispatch builds the selected ref by hand.
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      skip_tests_check:
+        description: "Build even if the Tests workflow hasn't passed on this commit (emergencies only)"
+        type: boolean
+        default: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  # A tag is cut from main once CI is green: check it really was, so a tag on
+  # a red (or untested) commit is never published.
+  tests-passed:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Require a successful Tests run on this commit
+        if: ${{ !inputs.skip_tests_check }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          count=$(gh api "repos/$REPO/actions/workflows/test.yml/runs?head_sha=$SHA&status=success" --jq '.total_count')
+          if [ "$count" -lt 1 ]; then
+            echo "::error::No successful Tests run for $SHA. Wait for CI on main (or re-run it) before tagging."
+            exit 1
+          fi
+
+  build:
+    needs: tests-passed
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: albanpetit
+          # A PAT with write:packages — the automatic GITHUB_TOKEN is denied by ghcr
+          # for user-namespace packages.
+          password: ${{ secrets.KAMAL_REGISTRY_PASSWORD }}
+
+      # Tagged with the commit, and with the version when a tag is pushed.
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ github.ref_type == 'tag' && format('{0}/albanpetit/makerstorage:{1}', env.REGISTRY, github.ref_name) || '' }}
+            ${{ env.REGISTRY }}/albanpetit/makerstorage:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

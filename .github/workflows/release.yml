@@ -2,7 +2,7 @@ name: Release
 
 # Wrap every SemVer tag in a GitHub Release with auto-generated notes, mirroring
 # the manual `gh release create` step in CONTRIBUTING.md. Fires on the same v* tag
-# push that triggers a production deploy (deploy.yml).
+# push that builds the image (build.yml).
 on:
   push:
     tags:
